@@ -239,7 +239,7 @@ class Correct(ReviewCase):
 
     def moments(self):
         """Every moment of a correction at which someone else can step in."""
-        self.show(story(A), story(B)); self.ok('correct', A, '--headline', 'Mine', '--yes'); n = self.calls
+        self.show(story(A), story(B)); self.ok('correct', A, '--headline', 'Mine', '--yes'); n, self.last_look = self.calls, self.last_read
         for i in range(n):
             self.show(story(A), story(B))
             with self.subTest(i): yield i
@@ -261,11 +261,11 @@ class Correct(ReviewCase):
 
     def test_someone_removes_the_story_meanwhile(self):
         def theirs(): self.put(REMOVED, [dict(id=A, date=day(0), reason='asked')]); self.put(ITEMS, [story(B)])
-        stopped = 0
         for i in self.moments():
-            if not self.correct_while(i, theirs): stopped += 1; self.assertIn(f'{A} was removed', self.out)
+            good = self.correct_while(i, theirs)
+            self.assertEqual(good, i >= self.last_look, self.out)  # after its last look at the lists it can't know
+            if not good: self.assertIn(f'{A} was removed', self.out)
             self.assertEqual((self.shown(), self.removed()), ([B], [A]))
-        self.assertGreater(stopped, 0)
 
 
 class Remove(ReviewCase):
