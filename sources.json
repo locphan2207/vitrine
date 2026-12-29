@@ -13,7 +13,7 @@
   "name": "Design Milk",
   "feed": "https://design-milk.com/category/architecture/feed/",
   "pages": 3,
-  "title_only": "\\bhomes?\\b|house|cottage|cabin|apartment|residence|villa|\\bloft\\b|retreat|renovat"
+  "title_only": "\\bhomes?\\b|house|cottage|cabin|apartment|residence|villa|\\bloft\\b|retreat|renovat|triplex|duplex"
  },
  {
   "name": "Addicted 2 Decorating",

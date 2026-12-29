@@ -26,11 +26,17 @@ python3 collect.py
 It adds new articles from the feeds in `sources.json` to `content/`. Set `CONTENT_DIR` to use another
 folder.
 
+For the weekly review, set `LIVE_BUCKET` to the website's storage bucket. It then saves only stories the website
+hasn't had, from the past year, in `new-stories/`. It never writes to the bucket.
+
+Test it with `python3 -m unittest discover tests`.
+
 ## Files
 
 - `site/`: the website, one page
 - `content/`: the stories and photos, on your computer only
 - `sources.json`: the feeds to read
+- `storage.py`: reads and writes the website's storage bucket
 - `docs/sources.md`: why these sites, and which others were turned down
 - `tests/check.js`: opens every page in a browser and checks it, using the stories in `content/`
 - `AGENTS.md`: project rules
