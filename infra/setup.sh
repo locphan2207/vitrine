@@ -13,8 +13,9 @@
 #   ARTIFACT_REPO        Artifact Registry repository name (default: vitrine)
 #   GITHUB_OWNER         GitHub owner for Cloud Build initial image (default: locphan2207)
 #   GITHUB_REPO          GitHub repo for Cloud Build initial image (default: vitrine)
-#   GIT_SOURCE_REVISION  Git ref for Cloud Build initial image (default: main)
-#   REBUILD_INITIAL      Set to 1 to force rebuilding the :initial image (default: 0)
+#   GIT_SOURCE_REVISION    Git ref for Cloud Build initial image (default: main)
+#   REBUILD_INITIAL        Set to 1 to force rebuilding the :initial image (default: 0)
+#   REVIEWER_IMPERSONATOR  Google account email granted roles/iam.serviceAccountTokenCreator on reviewer (default: active gcloud account)
 
 set -euo pipefail
 
@@ -38,6 +39,7 @@ GITHUB_OWNER="${GITHUB_OWNER:-locphan2207}"
 GITHUB_REPO="${GITHUB_REPO:-vitrine}"
 GIT_SOURCE_REVISION="${GIT_SOURCE_REVISION:-main}"
 REBUILD_INITIAL="${REBUILD_INITIAL:-0}"
+REVIEWER_IMPERSONATOR="${REVIEWER_IMPERSONATOR:-}"
 
 # Token-auth environments require --billing-project on project-scoped gcloud
 # commands (and X-Goog-User-Project on REST calls), but never on gcloud
@@ -92,6 +94,7 @@ CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud services enable \
   artifactregistry.googleapis.com \
   billingbudgets.googleapis.com \
   iam.googleapis.com \
+  iamcredentials.googleapis.com \
   --project="${PROJECT_ID}" \
   --quiet
 
@@ -270,6 +273,24 @@ retry_iam gcloud iam service-accounts add-iam-policy-binding "${WEBSITE_SA}" \
   --member="serviceAccount:${BUILDER_SA}" \
   --role="roles/iam.serviceAccountUser" \
   --quiet >/dev/null
+
+# Allow keyless short-lived impersonation of reviewer instead of static keys.
+if [[ -z "${REVIEWER_IMPERSONATOR}" ]]; then
+  REVIEWER_IMPERSONATOR="$(gcloud config get account --quiet 2>/dev/null || true)"
+fi
+if [[ "${REVIEWER_IMPERSONATOR}" == "(unset)" ]]; then
+  REVIEWER_IMPERSONATOR=""
+fi
+if [[ -n "${REVIEWER_IMPERSONATOR}" ]]; then
+  retry_iam gcloud iam service-accounts add-iam-policy-binding "${REVIEWER_SA}" \
+    --project="${PROJECT_ID}" \
+    ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
+    --member="user:${REVIEWER_IMPERSONATOR#user:}" \
+    --role="roles/iam.serviceAccountTokenCreator" \
+    --quiet >/dev/null
+else
+  echo "Warning: REVIEWER_IMPERSONATOR not set and active gcloud account is empty; skipping reviewer impersonation binding." >&2
+fi
 
 # Cloud Build requires roles/logging.logWriter on the project for a custom SA
 # writing to CLOUD_LOGGING_ONLY. Omit --billing-project on gcloud projects.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Plain-English verification of Vitrine's Google Cloud setup.
-# Prints PASS / FAIL / SKIP without ever printing project IDs, billing
+# Prints PASS / FAIL without ever printing project IDs, billing
 # account IDs, bucket names, or keys.
 #
 # Required environment variables:
@@ -9,9 +9,8 @@
 #   BUCKET           Cloud Storage bucket name
 #
 # Optional environment variables:
-#   REGION             Google Cloud region (default: us-central1)
-#   SERVICE            Cloud Run service name (default: vitrine)
-#   REVIEWER_KEY_FILE  Path to a reviewer JSON key file to test storage rights
+#   REGION           Google Cloud region (default: us-central1)
+#   SERVICE          Cloud Run service name (default: vitrine)
 
 set -euo pipefail
 
@@ -29,7 +28,6 @@ require_env BUCKET
 
 REGION="${REGION:-us-central1}"
 SERVICE="${SERVICE:-vitrine}"
-REVIEWER_KEY_FILE="${REVIEWER_KEY_FILE:-}"
 
 BILLING_FLAG=()
 if [[ -n "${CLOUDSDK_AUTH_ACCESS_TOKEN:-}${CLOUDSDK_AUTH_ACCESS_TOKEN_FILE:-}" ]]; then
@@ -47,10 +45,6 @@ pass() {
 fail() {
   FAILED=$((FAILED + 1))
   echo "FAIL: $1"
-}
-
-skip() {
-  echo "SKIP: $1"
 }
 
 TMPDIR_WORK="$(mktemp -d)"
@@ -477,104 +471,110 @@ PY
 fi
 
 # ---------------------------------------------------------------------------
-# 5. Optional reviewer key live storage permissions test
+# 5. Reviewer service account: no static keys and keyless storage test
 # ---------------------------------------------------------------------------
-echo "==> Checking reviewer service account key..."
-if [[ -z "${REVIEWER_KEY_FILE}" ]]; then
-  skip "REVIEWER_KEY_FILE not set; skipping reviewer key test"
-elif [[ ! -r "${REVIEWER_KEY_FILE}" ]]; then
-  fail "REVIEWER_KEY_FILE does not exist or is not readable"
-else
+echo "==> Checking reviewer service account (keyless impersonation)..."
+REVIEWER_KEYS_JSON="${TMPDIR_WORK}/reviewer-keys.json"
+if gcloud iam service-accounts keys list \
+  --iam-account="reviewer@${PROJECT_ID}.iam.gserviceaccount.com" \
+  --managed-by=user \
+  --project="${PROJECT_ID}" \
+  ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
+  --limit=10 \
+  --format="json" \
+  --quiet >"${REVIEWER_KEYS_JSON}" 2>/dev/null; then
   while IFS=$'\t' read -r status msg; do
     if [[ "${status}" == "PASS" ]]; then
       pass "${msg}"
     else
       fail "${msg}"
     fi
-  done < <(PROJECT_ID="${PROJECT_ID}" BUCKET="${BUCKET}" REVIEWER_KEY_FILE="${REVIEWER_KEY_FILE}" python3 - <<'PY'
-import base64
+  done < <(python3 - "${REVIEWER_KEYS_JSON}" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], "r", encoding="utf-8") as fh:
+    keys = json.load(fh)
+
+if not isinstance(keys, list):
+    print("FAIL\tUnexpected response when listing reviewer service account keys")
+elif len(keys) == 0:
+    print("PASS\tReviewer service account has no static keys")
+else:
+    print(
+        f"FAIL\tReviewer service account has {len(keys)} user-managed static key(s); expected 0"
+    )
+PY
+)
+else
+  fail "Could not list reviewer service account keys"
+fi
+
+while IFS=$'\t' read -r status msg; do
+  if [[ "${status}" == "PASS" ]]; then
+    pass "${msg}"
+  else
+    fail "${msg}"
+  fi
+done < <(PROJECT_ID="${PROJECT_ID}" BUCKET="${BUCKET}" python3 - <<'PY'
 import json
 import os
 import subprocess
-import tempfile
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 project_id = os.environ["PROJECT_ID"]
 bucket = os.environ["BUCKET"]
-key_file = os.environ["REVIEWER_KEY_FILE"]
 test_object = "_reviewer-check.txt"
 
 def emit(ok, msg):
     print(f"{'PASS' if ok else 'FAIL'}\t{msg}")
 
-def b64url(data):
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
-
 try:
-    with open(key_file, "r", encoding="utf-8") as fh:
-        key_data = json.load(fh)
-    client_email = key_data["client_email"]
-    private_key = key_data["private_key"]
-    token_uri = key_data.get("token_uri") or "https://oauth2.googleapis.com/token"
+    caller_token = subprocess.check_output(
+        ["gcloud", "auth", "print-access-token", "--quiet"], text=True
+    ).strip()
 except Exception:
-    emit(False, "Could not parse reviewer key JSON file")
+    emit(False, "Could not obtain gcloud access token for reviewer impersonation")
     raise SystemExit(0)
 
-expected_email = f"reviewer@{project_id}.iam.gserviceaccount.com"
-emit(
-    client_email == expected_email,
-    "Key file belongs to the reviewer service account",
-)
+if not caller_token:
+    emit(False, "gcloud returned an empty access token for reviewer impersonation")
+    raise SystemExit(0)
 
-# Sign RS256 JWT with openssl so no third-party Python packages are needed.
-now = int(time.time())
-header = b64url(json.dumps({"alg": "RS256", "typ": "JWT"}, separators=(",", ":")).encode())
-claim = b64url(
-    json.dumps(
-        {
-            "iss": client_email,
-            "scope": "https://www.googleapis.com/auth/cloud-platform",
-            "aud": token_uri,
-            "iat": now,
-            "exp": now + 300,
-        },
-        separators=(",", ":"),
-    ).encode()
+sa = f"reviewer@{project_id}.iam.gserviceaccount.com"
+iam_url = (
+    "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/"
+    f"{urllib.parse.quote(sa, safe='')}:generateAccessToken"
 )
-signing_input = f"{header}.{claim}".encode("ascii")
-
+iam_body = json.dumps(
+    {
+        "scope": ["https://www.googleapis.com/auth/devstorage.read_write"],
+        "lifetime": "300s",
+    }
+).encode("utf-8")
+iam_req = urllib.request.Request(
+    iam_url,
+    data=iam_body,
+    headers={
+        "Authorization": f"Bearer {caller_token}",
+        "Content-Type": "application/json",
+        "X-Goog-User-Project": project_id,
+    },
+    method="POST",
+)
 try:
-    with tempfile.TemporaryDirectory() as tmpdir:
-        pem_path = os.path.join(tmpdir, "key.pem")
-        fd = os.open(pem_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        try:
-            os.write(fd, private_key.encode("utf-8"))
-        finally:
-            os.close(fd)
-        sig = subprocess.check_output(
-            ["openssl", "dgst", "-sha256", "-sign", pem_path],
-            input=signing_input,
-        )
-    assertion = f"{header}.{claim}.{b64url(sig)}"
-    body = urllib.parse.urlencode(
-        {
-            "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
-            "assertion": assertion,
-        }
-    ).encode("utf-8")
-    req = urllib.request.Request(
-        token_uri,
-        data=body,
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        token = json.loads(resp.read())["access_token"]
+    with urllib.request.urlopen(iam_req, timeout=30) as resp:
+        token = json.loads(resp.read())["accessToken"]
+    emit(True, "Obtained short-lived access token by impersonating reviewer")
+except urllib.error.HTTPError as err:
+    code = err.code
+    err.close()
+    emit(False, f"Could not impersonate reviewer service account (HTTP {code})")
+    raise SystemExit(0)
 except Exception:
-    emit(False, "Could not obtain OAuth access token from reviewer key")
+    emit(False, "Could not impersonate reviewer service account")
     raise SystemExit(0)
 
 q_bucket = urllib.parse.quote(bucket, safe="")
@@ -717,7 +717,6 @@ emit(
 )
 PY
 )
-fi
 
 # ---------------------------------------------------------------------------
 # 6. Controlled deploys only (no automatic Cloud Build triggers)

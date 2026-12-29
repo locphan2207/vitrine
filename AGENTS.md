@@ -8,8 +8,7 @@ for displaying a collection.
 
 - Owner: Loc Phan (`locphan2207`).
 - Keep answers short and plain, state assumptions up front.
-- The owner doesn't want manual steps. When a site needs their login, give **one** prompt they can
-  paste into Claude in Chrome that does all of it, tests it, and stops only for passwords and codes.
+- The owner doesn't want manual steps. Do the setup and checks directly using connected tools and plugins where possible.
 - Do the work rather than describe it, and check it in a browser before claiming it works.
 - A session running as Team Lead (`/team-lead`) follows `.agents/skills/team-lead/SKILL.md`.
 
@@ -29,7 +28,7 @@ for displaying a collection.
   Storage. That storage isn't set up yet, see "Stories and photos".
 - **Google Cloud Storage holds only the stories the website shows.** Stories from a site that asks for permission
   first stay only in the owner's private preview until it says yes.
-- **Never ask the owner to approve stories.** A Claude session collects once a week, looks at every new photo
+- **Never ask the owner to approve stories.** A weekly review session collects once a week, looks at every new photo
   itself and publishes the good ones.
 - **Stories are shown for one year.** The weekly run removes any whose article is over 365 days old from the website
   and the bucket. The limit is `MAX_AGE_DAYS` in `collect.py`.
@@ -45,11 +44,11 @@ for displaying a collection.
 | `content/` | The stories, `items.json`, and their photos, `img/`. Ignored by git, so a fresh copy of the repository doesn't have it |
 | `collect.py` | Reads the feeds in `sources.json`, adds new articles to `content/items.json`, saves a small and a large photo. With `LIVE_BUCKET` set it finds stories for the weekly review instead |
 | `review.py` | The review tool. Makes every change to the stored stories: publish, correct, turn down, retire, take down, restore and check. Never edit the lists by hand |
-| `storage.py` | Reads and writes files in Google Cloud Storage, for `collect.py` and `review.py`. It holds no key |
+| `storage.py` | Reads and writes files in Google Cloud Storage, for `collect.py` and `review.py`. Uses keyless short-lived `reviewer` impersonation via Google Cloud; holds no static key |
 | `tests/test_*.py`, `tests/fake_storage.py` | Tests of the collector, the review tool and the storage file, with made-up feeds and a stand-in for Google's storage |
 | `tests/check.js` | Browser check of every page at desktop and phone size, and of a room with too few stories, a story's own `focus`, no stories and failed loading |
 | `server/` | The small web server that will run the public website. It sends the page, `items.json`, `robots.txt` and photos, and answers "not found" to everything else |
-| `infra/` | Google Cloud setup and deploy scripts (`setup.sh`, `deploy.sh`, `create-reviewer-key.sh`, `check.sh`). Configured through environment variables; hold no project IDs, account IDs or keys |
+| `infra/` | Google Cloud setup and deploy scripts (`setup.sh`, `deploy.sh`, `check.sh`). Configured through environment variables; hold no project IDs, account IDs or keys |
 | `cloudbuild.yaml` | Cloud Build steps run by `infra/deploy.sh` from clean, up-to-date `main` (controlled by `/team-lead`, never on pull requests): builds `server/Dockerfile`, pushes the image to Artifact Registry and updates the Cloud Run service without changing its settings |
 | `docs/sources.md` | The sites we collect from, the ones to ask first, and the ones turned down, with why |
 | `docs/infrastructure.md` | The design for running Vitrine in Google Cloud. Approved 29 December 2026, not built yet |
@@ -111,7 +110,7 @@ cd site && python3 -m http.server 8000
 - The first 16 Addicted 2 Decorating stories still use the site's own headlines. They need ours before the
   website goes public.
 - YouTube's rules don't allow automated reading of its channel feeds.
-- The owner's private preview is a claude.ai artifact titled "Vitrine" (find it with `list_artifacts`).
-  It can't load outside pictures, so photos are uploaded with it, at most 256 files per call.
+- The existing 196-story backup currently sits in the owner's private preview artifact titled "Vitrine"
+  until the shown stories are migrated to Google Cloud Storage.
 - **Photo rights are not settled.** Finding no rule against reuse isn't a yes. The photos and headlines
   belong to the sites they come from.
