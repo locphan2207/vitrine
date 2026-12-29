@@ -27,6 +27,12 @@ for displaying a collection.
 - **Headlines must be true.** They say what the article and its photo show, nothing more.
 - **GitHub holds code only.** Stories and photos never go in the repository; their home is Google Cloud
   Storage. That storage isn't set up yet, see "Stories and photos".
+- **Google Cloud Storage holds only the stories the website shows.** Stories from a site that asks for permission
+  first stay only in the owner's private preview until it says yes.
+- **Never ask the owner to approve stories.** A Claude session collects once a week, looks at every new photo
+  itself and publishes the good ones.
+- **Stories are shown for one year.** The weekly run removes any whose article is over 365 days old from the website
+  and the bucket. The limit is `MAX_AGE_DAYS` in `collect.py`.
 - **No secrets in the repository, which is public.** No tokens, `.env` files, account IDs or private links.
 - Commits are authored as `Loc Phan <locphan2207@gmail.com>`, with no `Co-Authored-By` or
   `Claude-Session` lines and no model names, in commits, PRs or anything published.
@@ -37,15 +43,19 @@ for displaying a collection.
 |---|---|
 | `site/index.html` | The whole website: page, styles and script in one file. No build step. It asks for `items.json` and `img/…` next to itself. Named values at the top of its script set the takedown contact (`CONTACT`), the fewest stories a room needs (`MIN_STORIES`), each room's door photo (`ROOMS`) and which part of a photo phones show (`FOCUS`). A story can set its own with `focus` in `items.json`, a number from 0 (left edge) to 100 (right edge), so a new story needs no code change |
 | `content/` | The stories, `items.json`, and their photos, `img/`. Ignored by git, so a fresh copy of the repository doesn't have it |
-| `collect.py` | Reads the feeds in `sources.json`, adds new articles to `content/items.json`, saves a small and a large photo |
+| `collect.py` | Reads the feeds in `sources.json`, adds new articles to `content/items.json`, saves a small and a large photo. With `LIVE_BUCKET` set it finds stories for the weekly review instead |
+| `storage.py` | Reads and writes files in Google Cloud Storage, for `collect.py` and the review tool. It holds no key |
+| `tests/test_*.py`, `tests/fake_storage.py` | Tests of the collector and the storage file, with made-up feeds and a stand-in for Google's storage |
 | `tests/check.js` | Browser check of every page at desktop and phone size, and of a room with too few stories, a story's own `focus`, no stories and failed loading |
 | `server/` | The small web server that will run the public website. It sends the page, `items.json`, `robots.txt` and photos, and answers "not found" to everything else |
 | `docs/sources.md` | The sites we collect from, the ones to ask first, and the ones turned down, with why |
-| `docs/infrastructure.md` | The design for running Vitrine in Google Cloud. Not approved or built yet |
+| `docs/infrastructure.md` | The design for running Vitrine in Google Cloud. Approved 29 December 2026, not built yet |
 | `design-options/`, `index-photo-wall.html` | Earlier designs, for reference only. Their preview pictures aren't in the repository |
 
 ```bash
 python3 collect.py                  # new articles (needs Pillow)
+LIVE_BUCKET=name python3 collect.py # only stories the website hasn't had, in new-stories/, for the weekly review
+python3 -m unittest discover tests  # the collector's and storage tests; they never touch Google
 node tests/check.js /tmp/shots      # needs Playwright, content/ and an existing folder
 go -C server test .                 # the server's tests (needs Go 1.27)
 STORIES_DIR=../content go -C server run .          # the website at http://localhost:8080
@@ -55,19 +65,21 @@ docker build -f server/Dockerfile -t vitrine .     # the server's image, built f
 - Rooms and topics for new articles are guessed from headlines and tags. The first 132 were corrected
   by looking at the photos, so check new ones.
 - `sources.json` holds the five sites the owner approved on 29 December 2026. Read `docs/sources.md` before
-  adding or looking for another. Stories from sites no longer collected are kept.
-- Stories from a site whose rules ask for permission first aren't shown on the public website until it says yes:
-  39 of the first 132 are shown and 93 wait.
+  adding or looking for another. Stories from sites no longer collected are kept in the
+  private preview.
+- Of the preview's 196 stories, 103 may be shown. The other 93 are from sites that ask for permission first.
 - Addicted 2 Decorating's rules forbid copying its text, so its new stories arrive titled
   "[Write our own headline]". Open the article and write one at review; `tests/check.js` fails until then.
-- Nothing collects on its own. A person or a tool runs `collect.py`, and new stories are reviewed outside
-  GitHub, never as a branch or a PR.
+- With `LIVE_BUCKET`, `collect.py` skips stories in the bucket's `site/items.json` and `removed.json` (turned down,
+  too old or taken down) and never writes to the bucket. If a feed failed it ends with an error that names it, after
+  saving the others' stories.
+- The weekly session isn't scheduled yet. New stories are never reviewed as a branch or a PR.
 
 ## Stories and photos
 
 - **Google Cloud Storage isn't set up yet.** Until it is, the copy is in the owner's private preview (see
   Known limits).
-- The design for that storage, and for hosting and collecting, is in `docs/infrastructure.md`.
+- The design for that storage, and for hosting, collecting and the weekly review, is in `docs/infrastructure.md`.
 - To run anything locally, save the preview's `items.json` and `img/` into `content/`. Leave out
   `instagram.json` and the `ig-` pictures, which are the old videos.
 - `collect.py` and `tests/check.js` use `content/`. Set `CONTENT_DIR` to use another folder instead.

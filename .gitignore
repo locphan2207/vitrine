@@ -4,6 +4,7 @@ run.log
 .env*
 # Stories and photos never go in the repository
 content
+new-stories
 site/items.json
 site/img
 design-options/shots
