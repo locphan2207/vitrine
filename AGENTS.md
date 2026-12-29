@@ -35,6 +35,7 @@ project. The name is a glass cabinet for displaying a collection.
 | `site/` | The whole website: `index.html` (page, styles and script in one file), `items.json`, `instagram.json`, `img/`. No build step |
 | `collect.py` | Reads the feeds in `sources.json`, adds new articles to `items.json`, saves a small and a large photo |
 | `instagram.py` | Reads the creators in `channels.txt`, rewrites `instagram.json` |
+| `.github/workflows/collect.yml` | Runs both collectors on GitHub, started by hand or by a tool |
 | `picks.json` | Videos checked by hand: headline, topic, rooms, optional crop |
 | `tests/check.js` | Browser check of every page at desktop and phone size |
 | `design-options/`, `index-photo-wall.html` | Earlier designs, for reference only |
@@ -63,12 +64,12 @@ node tests/check.js /tmp/shots      # needs Playwright; the folder must exist
   owns the Page).
 - Tokens from Meta's Graph API Explorer last hours. A long-lived one lasts about 60 days and must be
   renewed before it expires.
-- **On the owner's computer** (Antigravity and other local tools): the token is in `.env` in this folder,
-  which git ignores. `python3 instagram.py` reads it by itself, so there is no need to open the file.
-  Never print it, copy it elsewhere or commit it. If `.env` is missing, ask the owner to create it from
-  `.env.example`. The owner chose not to use Google Cloud for this.
-- **In a Claude cloud session:** the token is a network secret for `graph.facebook.com`. Never ask for it
-  in chat; use the secure form.
+- **The token is saved as the GitHub Actions secret `INSTAGRAM_TOKEN`.** Nobody can read it back, and
+  nobody needs to: any tool can start a run with `gh workflow run collect.yml`. GitHub then runs both
+  collectors and puts what's new on a `new-stories-…` branch. Review it, then open a PR.
+- To run `instagram.py` elsewhere, put a token in a private `.env` file (copy `.env.example`; git
+  ignores it), or in a Claude cloud session use a network secret for `graph.facebook.com`.
+- Never print a token, commit it, or ask for it in chat. The owner chose not to use Google Cloud for it.
 - `me/accounts` returning an empty list means the token can't see the Page, not that the code is broken.
 - Cover pictures come from `scontent-*.cdninstagram.com`. The exact host varies, so a new one may have
   to be allowed in the environment.

@@ -21,7 +21,8 @@ Needs Python 3 and Pillow (`pip install pillow`).
 | `python3 instagram.py` | Refreshes Instagram videos | `channels.txt`, `picks.json` |
 
 `instagram.py` uses Meta's official API, so it needs an access token and an Instagram business
-or creator account linked to a Facebook Page. Copy `.env.example` to `.env` and put the token
+or creator account linked to a Facebook Page. On GitHub, the *Collect new stories* workflow uses
+the `INSTAGRAM_TOKEN` secret. On your own computer, copy `.env.example` to `.env` and put the token
 there. Git ignores `.env`; never commit the token.
 
 ## Files

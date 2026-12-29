@@ -176,16 +176,18 @@ re-running the build or browser suite yourself:
 
 Collection isn't scheduled yet; someone has to run it. For each round, one dev session:
 
-1. runs `collect.py`, then `instagram.py` if the Meta token still works (see `AGENTS.md`);
+1. starts `gh workflow run collect.yml`, which runs both collectors on GitHub with the saved token,
+   and checks out the `new-stories-…` branch it makes;
 2. reviews what's new by looking at it, corrects rooms and topics, and adds good videos to
    `picks.json` with a clear, true headline, moving `reviewed` forward;
 3. opens a PR with the contact sheet.
 
 If the token has expired, don't send the owner through Meta's screens. Give them one Claude in Chrome
-prompt that makes a new token and tests it, then open the secure form for it.
+prompt that makes a new token and opens the page to replace the `INSTAGRAM_TOKEN` secret on GitHub.
 
-Scheduling needs the owner's go-ahead, a long-lived token stored as a secret, and a plan for renewing
-it about every 60 days. A scheduled run should open a PR rather than change the live site unreviewed.
+Scheduling needs the owner's go-ahead: it is a `schedule` line in the workflow. If the saved token isn't
+the kind that never expires, it also needs a plan for renewing it about every 60 days. Scheduled
+stories go to a branch for review, never straight to `main`.
 
 ## Deploying
 
