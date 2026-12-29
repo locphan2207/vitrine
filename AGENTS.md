@@ -24,7 +24,7 @@ project. The name is a glass cabinet for displaying a collection.
 - **Collect only through allowed routes:** a site's own feed, and Meta's official API for Instagram.
   No scraping Instagram, no getting around a site that refuses.
 - **Headlines must be true.** Those in `picks.json` say what the caption and cover show, nothing more.
-- **No secrets in the repository, which is public.** No tokens, `.env*` files, account IDs or private links.
+- **No secrets in the repository, which is public.** No tokens, `.env` files, account IDs or private links.
 - Commits are authored as `Loc Phan <locphan2207@gmail.com>`, with no `Co-Authored-By` or
   `Claude-Session` lines and no model names, in commits, PRs or anything published.
 
@@ -63,8 +63,12 @@ node tests/check.js /tmp/shots      # needs Playwright; the folder must exist
   owns the Page).
 - Tokens from Meta's Graph API Explorer last hours. A long-lived one lasts about 60 days and must be
   renewed before it expires.
-- Give the token as `INSTAGRAM_TOKEN`, or as a network secret for `graph.facebook.com` in a cloud
-  session. Never ask for it in chat; use the secure form.
+- **On the owner's computer** (Antigravity and other local tools): the token is in `.env` in this folder,
+  which git ignores. `python3 instagram.py` reads it by itself, so there is no need to open the file.
+  Never print it, copy it elsewhere or commit it. If `.env` is missing, ask the owner to create it from
+  `.env.example`. The owner chose not to use Google Cloud for this.
+- **In a Claude cloud session:** the token is a network secret for `graph.facebook.com`. Never ask for it
+  in chat; use the secure form.
 - `me/accounts` returning an empty list means the token can't see the Page, not that the code is broken.
 - Cover pictures come from `scontent-*.cdninstagram.com`. The exact host varies, so a new one may have
   to be allowed in the environment.

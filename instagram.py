@@ -1,8 +1,8 @@
 """Collects the newest videos from the Instagram creators in channels.txt into site/instagram.json.
 
 Uses Meta's official Business Discovery API, so it only sees business and creator accounts.
-The access key is never in this folder: it is added to requests outside this program, or read
-from the INSTAGRAM_TOKEN setting. Each run rebuilds a creator's list, so deleted posts disappear here too.
+The access key is read from the INSTAGRAM_TOKEN setting or from a private .env file here, which git
+ignores. In a Claude cloud session it is added to requests outside this program instead. Each run rebuilds a creator's list, so deleted posts disappear here too.
 """
 import io, json, os, pathlib, re, urllib.error, urllib.parse, urllib.request
 import concurrent.futures as cf
@@ -11,6 +11,10 @@ from collect import KINDS, ROOMS
 
 ROOT = pathlib.Path(__file__).parent
 OUT, IMG = ROOT / 'site/instagram.json', ROOT / 'site/img'
+if (ROOT / '.env').exists():
+    for line in (ROOT / '.env').read_text().splitlines():
+        name, eq, value = line.partition('=')
+        if eq and not line.startswith('#'): os.environ.setdefault(name.strip(), value.strip().strip('"\''))
 API = os.environ.get('GRAPH_URL', 'https://graph.facebook.com/v27.0')
 PER_CREATOR = 8  # new videos per creator; hand-checked ones are always kept
 # Videos checked by hand, with a clear headline. Anything up to the 'reviewed' date that isn't listed was left out on purpose.

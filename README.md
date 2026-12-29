@@ -21,8 +21,8 @@ Needs Python 3 and Pillow (`pip install pillow`).
 | `python3 instagram.py` | Refreshes Instagram videos | `channels.txt`, `picks.json` |
 
 `instagram.py` uses Meta's official API, so it needs an access token and an Instagram business
-or creator account linked to a Facebook Page. Give it the token through the `INSTAGRAM_TOKEN`
-environment variable. Never save the token in this repository.
+or creator account linked to a Facebook Page. Copy `.env.example` to `.env` and put the token
+there. Git ignores `.env`; never commit the token.
 
 ## Files
 
