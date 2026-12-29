@@ -92,7 +92,6 @@ CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud services enable \
   artifactregistry.googleapis.com \
   billingbudgets.googleapis.com \
   iam.googleapis.com \
-  secretmanager.googleapis.com \
   --project="${PROJECT_ID}" \
   --quiet
 

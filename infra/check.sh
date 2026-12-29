@@ -11,7 +11,6 @@
 # Optional environment variables:
 #   REGION             Google Cloud region (default: us-central1)
 #   SERVICE            Cloud Run service name (default: vitrine)
-#   TRIGGER            Cloud Build trigger name (default: vitrine-deploy)
 #   REVIEWER_KEY_FILE  Path to a reviewer JSON key file to test storage rights
 
 set -euo pipefail
@@ -30,7 +29,6 @@ require_env BUCKET
 
 REGION="${REGION:-us-central1}"
 SERVICE="${SERVICE:-vitrine}"
-TRIGGER="${TRIGGER:-vitrine-deploy}"
 REVIEWER_KEY_FILE="${REVIEWER_KEY_FILE:-}"
 
 BILLING_FLAG=()
@@ -58,11 +56,11 @@ skip() {
 TMPDIR_WORK="$(mktemp -d)"
 trap 'rm -rf "${TMPDIR_WORK}"' EXIT
 
-# Fetch service, bucket, project number, and optional trigger metadata up front
+# Fetch service, bucket, project number, and Cloud Build trigger list up front
 # without exposing raw identifiers in output.
 SERVICE_JSON="${TMPDIR_WORK}/service.json"
 BUCKET_JSON="${TMPDIR_WORK}/bucket.json"
-TRIGGER_JSON="${TMPDIR_WORK}/trigger.json"
+TRIGGERS_JSON="${TMPDIR_WORK}/triggers.json"
 
 HAS_SERVICE=0
 if gcloud run services describe "${SERVICE}" \
@@ -88,14 +86,15 @@ PROJECT_NUMBER="$(gcloud projects describe "${PROJECT_ID}" \
   --format="value(projectNumber)" \
   --quiet 2>/dev/null || true)"
 
-HAS_TRIGGER=0
-if gcloud builds triggers describe "${TRIGGER}" \
+HAS_TRIGGERS_LIST=0
+if gcloud builds triggers list \
   --region="${REGION}" \
   --project="${PROJECT_ID}" \
   ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
+  --limit=20 \
   --format="json" \
-  --quiet >"${TRIGGER_JSON}" 2>/dev/null; then
-  HAS_TRIGGER=1
+  --quiet >"${TRIGGERS_JSON}" 2>/dev/null; then
+  HAS_TRIGGERS_LIST=1
 fi
 
 # ---------------------------------------------------------------------------
@@ -721,11 +720,11 @@ PY
 fi
 
 # ---------------------------------------------------------------------------
-# 6. Cloud Build trigger (if present)
+# 6. Controlled deploys only (no automatic Cloud Build triggers)
 # ---------------------------------------------------------------------------
-echo "==> Checking Cloud Build trigger..."
-if [[ "${HAS_TRIGGER}" -eq 0 ]]; then
-  skip "Cloud Build trigger is not created yet"
+echo "==> Checking that no automatic Cloud Build triggers exist..."
+if [[ "${HAS_TRIGGERS_LIST}" -eq 0 ]]; then
+  fail "Could not list Cloud Build triggers in ${REGION}"
 else
   while IFS=$'\t' read -r status msg; do
     if [[ "${status}" == "PASS" ]]; then
@@ -733,47 +732,24 @@ else
     else
       fail "${msg}"
     fi
-  done < <(PROJECT_ID="${PROJECT_ID}" python3 - "${TRIGGER_JSON}" <<'PY'
+  done < <(REGION="${REGION}" python3 - "${TRIGGERS_JSON}" <<'PY'
 import json
 import os
 import sys
 
 with open(sys.argv[1], "r", encoding="utf-8") as fh:
-    trig = json.load(fh)
+    triggers = json.load(fh)
 
-project_id = os.environ["PROJECT_ID"]
-
-def emit(ok, msg):
-    print(f"{'PASS' if ok else 'FAIL'}\t{msg}")
-
-event_cfg = trig.get("repositoryEventConfig") or trig.get("github") or {}
-push_branch = ((event_cfg.get("push") or {}).get("branch")) or ""
-has_pr = bool(event_cfg.get("pullRequest"))
-
-emit(
-    push_branch == "^main$" and not has_pr,
-    f"Trigger runs only on push to main and never on pull requests (branch={push_branch or 'unset'}, pr={has_pr})",
-)
-
-filename = trig.get("filename") or ""
-emit(
-    filename == "cloudbuild.yaml",
-    f"Trigger uses cloudbuild.yaml (found {filename or 'unset'})",
-)
-
-ignored = trig.get("ignoredFiles") or []
-ignores_docs = any("docs" in g or ".md" in g for g in ignored)
-emit(
-    ignores_docs,
-    "Trigger ignores document-only changes",
-)
-
-expected_sa = f"projects/{project_id}/serviceAccounts/builder@{project_id}.iam.gserviceaccount.com"
-actual_sa = trig.get("serviceAccount") or ""
-emit(
-    actual_sa == expected_sa,
-    "Trigger runs as the builder service account",
-)
+region = os.environ["REGION"]
+if not isinstance(triggers, list):
+    print(f"FAIL\tUnexpected Cloud Build triggers response in {region}")
+elif len(triggers) == 0:
+    print(f"PASS\tNo automatic Cloud Build triggers exist in {region} (controlled deploys only)")
+else:
+    print(
+        f"FAIL\tFound {len(triggers)} automatic Cloud Build trigger(s) in {region}; "
+        "expected none for controlled deploys"
+    )
 PY
 )
 fi

@@ -16,7 +16,7 @@ flowchart TD
   C -->|"good stories, and removals"| L["Bucket: site folder"]
   L -->|"what to skip"| C
   L --> S["Public website"]
-  G["Code on GitHub main"] --> B["Cloud Build"]
+  G["Code on GitHub main"] --> B["Controlled deploy via Cloud Build"]
   B --> S
 ```
 
@@ -121,10 +121,12 @@ When something has to change, go or come back:
 
 ### Code updates
 
-- A Cloud Build trigger [connected to the GitHub repository](https://docs.cloud.google.com/run/docs/continuous-deployment)
-  builds and updates the website after a merge to `main`.
-- It never runs for pull requests, because the repository is public.
-- Google connects to GitHub, so GitHub never holds a Google key.
+- Deploys are controlled by `/team-lead` and run from a clean, up-to-date checkout of `main` via `infra/deploy.sh`
+  and `cloudbuild.yaml`.
+- Cloud Build fetches the exact verified `main` commit from GitHub and runs as the `builder` service account,
+  updating only the container image on Cloud Run so its settings stay intact.
+- Deploys never run for pull requests, because the repository is public.
+- There is no automatic Cloud Build trigger, and GitHub never holds a Google key.
 
 ### Undo
 
@@ -156,7 +158,7 @@ Names are placeholders. Give each identity only these roles, on the bucket or se
 |---|---|---|
 | `website` | Read the bucket. Only `site/` is mounted | Storage Object Viewer |
 | `reviewer` | Read, add, replace, delete and restore files in the bucket | Storage Object User |
-| `builder` | Build the code and update the website | The build and deploy roles in Google's guide above |
+| `builder` | Build the code and update the website | Artifact Registry Writer, Cloud Run Developer, Service Account User (on `website`) and Logs Writer |
 
 Visitors need no identity. They reach the website, never the bucket.
 
@@ -239,8 +241,8 @@ gives:
 
 1. Build the page, the web server, the collector and the review tool. Test without touching Google.
 2. Set up Google Cloud. The owner does this themselves in Antigravity: the project, bucket, identities, cap and
-   warning, and the connection to GitHub. It touches no other project. The reviewer's key is then saved in Claude's
-   settings, never in a chat, a file in this repository or a log.
+   warning. It touches no other project. Code updates then run via controlled deploys (`infra/deploy.sh`) from clean
+   `main`. The reviewer's key is then saved in Claude's settings, never in a chat, a file in this repository or a log.
 3. Prepare the 103 stories, and open the website after the owner's yes.
 4. Check, without signing in to anything:
    - the page, `items.json` and a shown photo open;
@@ -276,6 +278,9 @@ gives:
   only when the site is published again, so every review and takedown would need that. Worth another look if visitors
   get accounts or saved articles.
 - **Photos inside the website's build:** every review would mean rebuilding the site.
+- **An automatic push-to-`main` Cloud Build trigger:** needs a 2nd-gen GitHub connection and Secret Manager, and deploys
+  automatically on every push. Replaced on 29 December 2026 with controlled deploys from clean `main` run by
+  `/team-lead` via `infra/deploy.sh`.
 - **GitHub Actions sending code to Google:** possible [without a stored key](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines),
   but more to set up.
 - **Review through a GitHub branch:** stories and photos don't belong on GitHub.
