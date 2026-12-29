@@ -2,6 +2,7 @@
 
   python3 review.py check [--folder F]                  is everything as it should be? With a folder, is it the same as there?
   python3 review.py publish ID... | --all               show stories from new-stories/, or from --folder F
+  python3 review.py correct ID --headline "..."         change a shown story. Also --topic, --rooms and --focus
   python3 review.py turn-down ID... --reason "an ad"    never collect these new stories again
   python3 review.py retire                              remove the stories over a year old
   python3 review.py take-down ID... --reason "asked"    remove stories from the website. --site "Name" takes a whole site
@@ -177,7 +178,7 @@ def publish(bucket, args):
         """What the lists have against the chosen stories. Asked again just before the list is replaced."""
         shown, gone = {x['id']: x for x in items}, {x['id']: x for x in load(bucket, REMOVED)[0]}
         return [f"{label(x)}: it was removed on {gone[x['id']].get('date')}: {gone[x['id']].get('reason')}" for x in chosen if x['id'] in gone] \
-            + [f"{label(x)}: it is already shown, with other details" for x in chosen if shown.get(x['id'], x) != x]
+            + [f"{label(x)}: it is already shown, with other details. Use correct" for x in chosen if shown.get(x['id'], x) != x]
 
     problems += clashes(items)
     for x in chosen:
@@ -203,6 +204,41 @@ def publish(bucket, args):
         both = ids(chosen) & ids(removed)
         if both: raise Stop(f"someone removed {', '.join(sorted(both))} at the same moment. Take them down again")
         return f"Published {plural(len(new), 'story', 'stories')}. The website shows {len(now)}."
+    return lines, act, ''
+
+def correct(bucket, args):
+    """Change only the fields that were named, in the newest version of the story."""
+    given = {'title': args.headline, 'kind': args.topic, 'rooms': args.rooms, 'focus': args.focus}
+    new = {k: v for k, v in given.items() if v is not None}
+    if new.get('rooms') == ['none']: new['rooms'] = []
+    called = {'title': 'headline', 'kind': 'topic', 'rooms': 'rooms', 'focus': 'focus'}
+    def corrected(x):
+        x = {**x, **new}
+        if x.get('focus') == 'none': del x['focus']
+        return x
+
+    def find(items):
+        if args.id in ids(load(bucket, REMOVED)[0]): raise Stop(f'{args.id} was removed')
+        x = next((x for x in items if x['id'] == args.id), None)
+        if not x: raise Stop(f'{args.id} is not on the website')
+        refuse([f'{label(x)}: {w}' for w in faults(corrected(x))])
+        return x
+
+    items = load(bucket, ITEMS)[0]
+    before = find(items); after = corrected(before)
+    lines = [f'Change the {called[k]} of {args.id} from {before.get(k)!r} to {after.get(k)!r}' for k in new if before.get(k) != after.get(k)]
+    if lines: lines += [f'Delete the unused {f.name}' for f in dead(storage.list_files(bucket, IMG), items, load(bucket, REMOVED)[0])]
+
+    def act():
+        def edit(items):
+            x = find(items)
+            for k in new:
+                if x.get(k) not in (before.get(k), after.get(k)): raise Stop(f'someone else changed its {called[k]} to {x.get(k)!r} meanwhile')
+            return [corrected(x) if x['id'] == args.id else x for x in items]
+        change(bucket, ITEMS, edit)
+        now, removed = finish(bucket)
+        if args.id not in ids(now) or args.id in ids(removed): raise Stop(f'{args.id} was removed meanwhile')
+        return f'Corrected {args.id}. The website shows {len(now)}.'
     return lines, act, ''
 
 def removal(bucket, wanted, reason, pick, done):
@@ -336,6 +372,7 @@ def main():
     def filled(text):
         if not text.strip(): raise argparse.ArgumentTypeError('it is empty')
         return text.strip()
+    def focus(text): return text if text == 'none' else float(text) if '.' in text else int(text)
     def command(run, name, about, folder=None, reason=False):
         c = sub.add_parser(name, help=about, description=about); c.set_defaults(run=run, yes=False)
         if folder is not None: c.add_argument('--folder', type=pathlib.Path, default=folder or None, help='the local folder with items.json and img/' + (f' (default: {folder})' if folder else ''))
@@ -347,6 +384,10 @@ def main():
     command(check, 'check', 'Look for anything wrong. Changes nothing.', folder='')
     c = command(publish, 'publish', 'Show new stories on the website.', folder=new)
     c.add_argument('ids', nargs='*', metavar='ID'); c.add_argument('--all', action='store_true', help='every story in the folder')
+    k = command(correct, 'correct', 'Change the headline, topic, rooms or focus of a story on the website.')
+    k.add_argument('id', metavar='ID'); k.add_argument('--headline', type=filled); k.add_argument('--topic', help=', '.join(KINDS))
+    k.add_argument('--rooms', nargs='+', metavar='ROOM', help=f"all its rooms, or none: {', '.join(ROOMS)}")
+    k.add_argument('--focus', type=focus, help='from 0 (left edge) to 100 (right edge), or none to clear it')
     command(turn_down, 'turn-down', 'Note new stories as unwanted, so they are not collected again.', folder=new, reason=True).add_argument('ids', nargs='+', metavar='ID')
     command(retire, 'retire', 'Remove the stories over a year old.')
     t = command(take_down, 'take-down', 'Remove stories from the website.', reason=True)
@@ -355,6 +396,7 @@ def main():
     r.add_argument('file', help=f'such as {ITEMS}'); r.add_argument('--version', type=int, help='which one; leave it out to see them')
     args = p.parse_args()
     if args.command == 'publish' and bool(args.ids) == args.all: c.error('name the stories by id, or use --all')
+    if args.command == 'correct' and (args.headline, args.topic, args.rooms, args.focus) == (None,) * 4: k.error('name what to change: --headline, --topic, --rooms or --focus')
     if args.command == 'take-down' and bool(args.ids) == bool(args.site): t.error('name the stories by id, or use --site')
     bucket = os.environ.get('LIVE_BUCKET')
     if not bucket: sys.exit('Nothing was changed: set LIVE_BUCKET to the name of the bucket behind the website.')
