@@ -1,16 +1,18 @@
-"""Collects new articles from the feeds in sources.json into site/items.json.
+"""Collects new articles from the feeds in sources.json into content/items.json.
 
 Keeps the headline, link, date, source and one photo per article (a small copy, plus a
 larger one for full-screen spots when the site offers it).
 Run it again any time: it adds what is new and keeps what it already has.
+Set CONTENT_DIR to keep the stories and photos in another folder.
 """
-import concurrent.futures as cf, hashlib, html, io, json, pathlib, re, time, urllib.parse, urllib.request
+import concurrent.futures as cf, hashlib, html, io, json, os, pathlib, re, time, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 from PIL import Image
 
 ROOT = pathlib.Path(__file__).parent
-OUT, IMG = ROOT / 'site/items.json', ROOT / 'site/img'
+CONTENT = ROOT / (os.environ.get('CONTENT_DIR') or 'content')
+OUT, IMG = CONTENT / 'items.json', CONTENT / 'img'
 UA = {'User-Agent': 'Mozilla/5.0 (compatible; FeedReader/1.0)'}
 
 SKIP_TAGS = {'personal posts', 'subscriber only', 'promotions', 'sponsored', 'gift guides', 'gifts', 'hotels', 'restaurants',

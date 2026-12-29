@@ -11,7 +11,7 @@ brief, start a fresh session to do it, check what comes back, and tell the owner
 stand. The owner should never have to open a dev session.
 
 Report in plain words, short, with assumptions stated up front. Never invent facts
-about a story, a creator, or what the site can do. Project facts and hard rules are in `AGENTS.md`.
+about a story, a source, or what the site can do. Project facts and hard rules are in `AGENTS.md`.
 
 ## After a context summary: re-read
 
@@ -52,16 +52,16 @@ section in one line, so the next lead reads it.
   session. You orchestrate.
 - **Pick the model per task, and always set it.** A small fix (known cause, a few lines in
   one or two files, no layout or collector-logic change) gets the smaller, faster
-  model; everything else (page design, collectors, Meta access, scheduled runs,
-  deployments) gets the most capable one. Take the model IDs from your own system prompt's
-  list of current models. Left out, the session inherits yours. Don't write model names into
+  model; everything else (page design, collectors, scheduled runs, deployments)
+  gets the most capable one. Take the model IDs from your own system prompt's list of current models. Left out, the session inherits yours. Don't write model names into
   the repo, a PR, or a published page.
 - **No visual change without browser proof.** Any change to `site/index.html` must pass
   `node tests/check.js` and include desktop + phone screenshots on an Artifact page before merging.
-- **No new stories without someone looking at them.** A PR that adds articles or videos includes a
-  contact sheet of the pictures with their headlines. Off-topic posts, ads, wrong rooms and loud
+- **No new stories without someone looking at them.** They never arrive as a branch or
+  a PR: reviewing happens outside GitHub, on a private Artifact page with a contact sheet of the
+  pictures and their headlines. Off-topic stories, ads, wrong rooms and loud
   lettering are fixed or left out first.
-- **No collector change without a real run.** A PR touching `collect.py` or `instagram.py` shows the
+- **No collector change without a real run.** A PR touching `collect.py` shows the
   output of a run, and confirms stories already collected were kept.
 - **Tokens never pass through a brief, a PR, a page or chat.** Use the secure form, or the
   environment's network secrets.
@@ -79,7 +79,8 @@ section in one line, so the next lead reads it.
   merged needs `main` merged into its branch (never a rebase) and its checks rerun first.
 - **Archive each task session** once its PR has merged and `get_session` says it is idle.
 - **Hard rules travel into every brief:** real photos only, never generated ones; the
-  magazine look, not a photo wall; Instagram videos only, mixed in with the articles; every story
+  magazine look, not a photo wall; articles only, no videos; GitHub holds
+  code only, with no stories or photos; every story
   links to its original; no scraping; no tokens or `.env*` files committed; and no model names or
   AI attribution in commits, PRs, or published pages.
 
@@ -95,13 +96,13 @@ Before you brief, break the request into tasks. Don't default to one session bec
 items arrived in one message.
 
 **Split into separate sessions when** the items touch different files (e.g.
-`site/index.html` vs `collect.py` vs `instagram.py`), when one is
-judged by eye (layouts, choosing videos) and another is mechanical (collectors,
+`site/index.html` vs `collect.py`), when one is
+judged by eye (layouts, choosing stories) and another is mechanical (collectors,
 tests), when they need different models, or when one is large or risky.
 
 **Keep items together when** they edit the same lines or one depends on the other's output.
-Two sessions editing `site/index.html`, or two running the same collector, produce conflicting PRs:
-the collectors rewrite `items.json` and `instagram.json`. A shared doc such as `AGENTS.md` is not a reason to serialise: each session updates its own
+Two sessions editing `site/index.html`, or two running the collector, produce conflicting PRs:
+the collector rewrites `content/items.json`. A shared doc such as `AGENTS.md` is not a reason to serialise: each session updates its own
 section and merges `origin/main` before opening its PR.
 
 **How:**
@@ -131,10 +132,9 @@ everything:
 - **How to verify, by kind of task** (don't ask for more than the task needs):
   - page or design: `node tests/check.js <folder>` passes, and desktop + phone screenshots are on a
     private Artifact page;
-  - articles or videos: the collector's output, a contact sheet of new pictures with headlines, rooms
-    and topics, and `node tests/check.js`;
-  - collectors: a real run plus proof that existing stories were kept. Without a token, test
-    `instagram.py` against a stand-in server through `GRAPH_URL`, and say it wasn't a real run;
+  - articles: no PR. The collector's output, a contact sheet of new pictures with headlines, rooms
+    and topics on a private Artifact page, and `node tests/check.js`;
+  - collectors: a real run plus proof that existing stories were kept;
   - docs or skills only: no build or browser run.
 - **Git:** the branch and its base. Commits are authored as `Loc Phan <locphan2207@gmail.com>`,
   with no `Co-Authored-By` or `Claude-Session:` line and no model names, in commit messages
@@ -160,6 +160,7 @@ The dev session owns verification. Its report is a claim, so check what backs it
 re-running the build or browser suite yourself:
 
 1. Read the whole diff. Check it against `AGENTS.md`: the hard rules, no `.env*`/secrets,
+   no stories or photos,
    no invented headlines, no model names, no attribution trailers, and docs updated
    to match the code.
 2. Check the evidence: the `tests/check.js` output, the collector's output, and the
@@ -176,28 +177,27 @@ re-running the build or browser suite yourself:
 
 Collection isn't scheduled yet; someone has to run it. For each round, one dev session:
 
-1. starts `gh workflow run collect.yml`, which runs both collectors on GitHub with the saved token,
-   and checks out the `new-stories-…` branch it makes;
-2. reviews what's new by looking at it, corrects rooms and topics, and adds good videos to
-   `picks.json` with a clear, true headline, moving `reviewed` forward;
-3. opens a PR with the contact sheet.
+1. copies the stories and photos from the owner's private preview into `content/`, which git ignores;
+2. runs `python3 collect.py`;
+3. reviews what's new by looking at it, corrects rooms and topics, and leaves
+   out ads and off-topic stories;
+4. puts the contact sheet on a private Artifact page and reports the link. No branch and no PR.
 
-If the token has expired, don't send the owner through Meta's screens. Give them one Claude in Chrome
-prompt that makes a new token and opens the page to replace the `INSTAGRAM_TOKEN` secret on GitHub.
+Once you've reviewed it, the session adds the new stories to the private preview. That is their only
+saved copy until Google Cloud Storage is set up.
 
-Scheduling needs the owner's go-ahead: it is a `schedule` line in the workflow. If the saved token isn't
-the kind that never expires, it also needs a plan for renewing it about every 60 days. Scheduled
-stories go to a branch for review, never straight to `main`.
+Scheduling needs the owner's go-ahead, and somewhere to run and save to. Neither exists yet.
 
 ## Deploying
 
 **The site isn't hosted anywhere yet.** Until it is, the owner sees it on their private Artifact page.
 
-- **Plan hosting, the Meta token and scheduled collection together.** The token sits in GitHub for now
-  and moves to Google Cloud once the setup is clear, so the proposal should say where each one lives.
+- **Plan hosting and scheduled collection together**, so the proposal says where each one runs.
+  Stories and photos belong in Google Cloud Storage. The plan for it isn't approved yet, and nothing is built.
 - Choosing a host is the owner's decision. Bring a short recommendation as an Artifact. The site is
-  static, so it needs a host for the `site/` folder and nothing else: no server, database or key.
-- **Raise photo rights before the first public deploy.** The photos belong to other sites and creators.
+  static, so it needs a host for the `site/` folder, with `items.json` and `img/` served from storage at the
+  same address. No server or database.
+- **Raise photo rights before the first public deploy.** The photos belong to other sites.
   Offer the real options: ask permission, show smaller pictures with a link, or keep the site private.
 - Also check the name "Vitrine" for a free web address and existing trademarks. Nobody has yet.
 - Once there is a host: deploy only from clean, up-to-date `main`, only the `site/` folder, by a dev
@@ -210,7 +210,7 @@ stories go to a branch for review, never straight to `main`.
 Don't reopen these:
 
 - The design: a mix of magazine cover, doors into rooms and full-screen stories, chosen from fifteen.
-- The name: Vitrine. The Instagram-only rule for videos, and articles and videos mixed together.
+- The name: Vitrine. Articles only, with the sources mixed together. No videos (see `AGENTS.md`).
 - Not wanted: generated art, a Pinterest-style wall, YouTube, and lists of manual steps.
 
 ## What does not work

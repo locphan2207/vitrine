@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Vitrine</title>
-<meta name="claude:search" content="A site that collects interior design, house makeover, home tour and DIY articles and videos from magazines, blogs and Instagram in one place, mixed together. It opens on a magazine cover, then arched doors lead into the kitchen, living room, dining room, bathroom, bedroom and outdoors, each with full-screen photos and links to the original articles. Home inspiration, room ideas, decorating reading list.">
+<meta name="claude:search" content="A site that collects interior design, house makeover, home tour and DIY articles from magazines and blogs in one place. It opens on a magazine cover, then arched doors lead into the kitchen, living room, dining room, bathroom, bedroom and outdoors, each with full-screen photos and links to the original articles. Home inspiration, room ideas, decorating reading list.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Bodoni+Moda:opsz,wght@6..96,500&display=swap">
 <style>
@@ -30,20 +30,20 @@ nav{display:flex;flex-wrap:wrap;justify-content:center;gap:0 30px;padding:14px 4
 /* one photo, full screen */
 .full{position:relative;display:flex;align-items:end;height:100vh;height:100svh;min-height:520px;overflow:hidden;color:#fff;background:#111}.full img{position:absolute;inset:0}.full:after{content:"";position:absolute;inset:40% 0 0;background:linear-gradient(transparent,rgba(0,0,0,.82))}.full div{position:relative;z-index:1;padding:0 4vw 44px;max-width:1080px}.full h2{font-size:clamp(34px,5.4vw,84px)}.full p{margin-top:12px}.full:hover h2,.cover h2 a:hover,.in a:hover{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px}
 .stack .full{position:sticky;top:0}.bed .full img{object-position:50% 82%}
-/* videos sit in the same layouts, with a play mark */
-.ph{position:relative;display:block}.play{display:block;width:52px;height:52px}.ph .play{position:absolute;left:14px;bottom:14px}.full .play{width:64px;height:64px;margin-bottom:18px}.p a.v:nth-child(n) img{aspect-ratio:3/2}.p a.tall:nth-child(n) img{aspect-ratio:4/5}.v:hover .play circle{fill:#ffd84d}
 .more{display:block;margin:6px auto 70px;background:var(--ink);color:#fff;border-radius:99px;padding:4px 30px;font-weight:600}
 footer{padding:26px 4vw 40px;border-top:1px solid var(--ink);color:#555}
 @media(min-width:860px){.line{grid-template-columns:7fr 4fr;align-items:end}.in{display:grid;gap:12px}.in a{display:block;font:500 21px/1.15 var(--serif);border-top:1px solid rgba(255,255,255,.6);padding-top:11px}}
 @media(min-width:760px){.p a:nth-child(7n+1){grid-column:1/9}.p a:nth-child(7n+1) img{aspect-ratio:3/2}.p a:nth-child(7n+1) h3{font-size:clamp(34px,4.2vw,62px)}
 .p a:nth-child(7n+2){grid-column:9/13;align-self:end}.p a:nth-child(7n+2) img{aspect-ratio:3/4}.p a:nth-child(7n+3){grid-column:1/4}.p a:nth-child(7n+4){grid-column:4/9}.p a:nth-child(7n+5){grid-column:9/13}.p a:nth-child(7n+3) img{aspect-ratio:3/4}.p a:nth-child(7n+5) img{aspect-ratio:1}
-.p a:nth-child(7n+6){grid-column:2/7;align-self:center}.p a:nth-child(7n){grid-column:7/13}.p a:nth-child(7n) img{aspect-ratio:4/5}}
+.p a:nth-child(7n+6){grid-column:2/7;align-self:center}.p a:nth-child(7n){grid-column:7/13}.p a:nth-child(7n) img{aspect-ratio:4/5}
+/* a story left alone on the last row sits large in the middle */
+.p a:last-child:is(:nth-child(7n+3),:nth-child(7n+6)){grid-column:3/11}.p a:last-child:is(:nth-child(7n+3),:nth-child(7n+6)) img{aspect-ratio:3/2}.p a:last-child:is(:nth-child(7n+3),:nth-child(7n+6)) h3{font-size:clamp(34px,4.2vw,62px)}}
 @media(max-width:700px){.d{display:grid;grid-template-columns:1fr 1fr 1fr;height:auto}.d a{height:210px}.d span{left:12px;font-size:19px;bottom:12px}nav{gap:0 20px}nav>*{font-size:18px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body><main id="app"></main>
 <script>
 const app=document.getElementById('app'),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
-const KINDS=['All','Makeovers','DIY','Home tours','Decorating','Products','Videos'];
+const KINDS=['All','Makeovers','DIY','Home tours','Decorating','Products'];
 // Each room's door photo. If that article is ever removed, the newest one takes its place.
 const ROOMS={Kitchen:'67c0ba6b34','Living room':'527476f9f5','Dining room':'c8e4ca9da1',Bathroom:'86a8ffdef1',Bedroom:'3cfdbded87',Outdoor:'c0631ece12'};
 const slug=n=>n.toLowerCase().replace(' ','-'),PAGE=21,NOW=new Date().getFullYear();
@@ -51,35 +51,31 @@ let all=[],topic='All',shown=PAGE;
 const day=d=>new Date(d+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric',...(+d.slice(0,4)===NOW?{}:{year:'numeric'})});
 // Drop series names and trailing asides so headlines stay short; hovering shows the full title.
 const short=t=>{t=t.replace(/^(Kitchen of the Week|Remodelista Reconnaissance|10 Easy Pieces|Current Obsessions|The Editors’ Cut|Meanwhile, On Gardenista|Friday Five|In Praise of Wicker|The Forever House|Object of Desire): /,'').replace(/\s*[([].*$/,'').replace(/^(.{34,}?) [—–] .*$/,'$1').trim();return t&&t[0].toUpperCase()+t.slice(1)};
-const isV=x=>'video' in x;
-const by=x=>isV(x)?`Video by ${esc(x.source)}`:`${esc(x.source)}, ${day(x.date)}`,head=x=>esc(x.head||short(x.title)||x.title);
+const by=x=>`${esc(x.source)}, ${day(x.date)}`,head=x=>esc(short(x.title)||x.title);
 const pic=(x,now)=>`<img src="img/${esc(x.id)}${x.b?'-big':''}.jpg" alt="" ${now?'':'loading="lazy"'}>`;
-const play='<svg class="play" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#fff"/><path d="M19 14.5v19L34.5 24z" fill="#141414"/></svg>';
-const go=(x,inner,cls='')=>`<a class="${cls}${isV(x)?' v'+(x.h>x.w?' tall':''):''}" href="${/^https?:/.test(x.url)?esc(x.url):'#'}" target="_blank" rel="noopener" title="${esc(x.title)}">${inner}</a>`;
-const spread=a=>a.length?`<div class="p">${a.map(x=>go(x,`<span class="ph">${pic(x)}${isV(x)?play:''}</span><h3>${head(x)}</h3><p>${by(x)}</p>`)).join('')}</div>`:'';
-const full=x=>go(x,`${pic(x)}<div>${isV(x)?play:''}<h2>${head(x)}</h2><p>${by(x)}</p></div>`,'full');
+const go=(x,inner,cls='')=>`<a class="${cls}" href="${/^https?:/.test(x.url)?esc(x.url):'#'}" target="_blank" rel="noopener" title="${esc(x.title)}">${inner}</a>`;
+const spread=a=>a.length?`<div class="p">${a.map(x=>go(x,`${pic(x)}<h3>${head(x)}</h3><p>${by(x)}</p>`)).join('')}</div>`:'';
+const full=x=>go(x,`${pic(x)}<div><h2>${head(x)}</h2><p>${by(x)}</p></div>`,'full');
 const inRoom=n=>all.filter(x=>x.rooms.includes(n)),face=n=>all.find(x=>x.id===ROOMS[n])||inRoom(n)[0];
 // Avoid runs of the same source.
 const mix=a=>{a=[...a];const o=[];while(a.length){const p=o.at(-1)?.source,i=a.slice(0,14).findIndex(x=>x.source!==p);o.push(a.splice(Math.max(i,0),1)[0])}return o};
-// Spread videos evenly among the articles, so neither feels like a separate section.
-const weave=a=>{const v=a.filter(isV),t=a.filter(x=>!isV(x));if(!v.length||!t.length)return a;const gap=Math.max(2,Math.min(4,Math.floor(t.length/v.length))),o=[];t.forEach((x,i)=>{o.push(x);if((i+1)%gap===gap-1&&v.length)o.push(v.shift())});return o.concat(v)};
-const wide=x=>x.b&&x.w>x.h,foot='<footer>Headlines, photos and videos belong to the people who made them. Every story links to the original.</footer>';
-const cover=()=>all.find(x=>wide(x)&&!isV(x))||all[0];
+const wide=x=>x.b&&x.w>x.h,foot='<footer>Headlines and photos belong to the people who made them. Every story links to the original.</footer>';
+const cover=()=>all.find(wide)||all[0];
 function stories(){
- const c=cover(),L=weave(all.filter(x=>x!==c&&(topic==='All'||(topic==='Videos'?isV(x):x.kind===topic)))),S=L.slice(0,shown);let h='';
+ const c=cover(),L=all.filter(x=>x!==c&&(topic==='All'||x.kind===topic)),S=L.slice(0,shown);let h='';
  for(let i=0;i<S.length;i+=PAGE){const a=S.slice(i,i+PAGE),s=a.slice(3).find(wide),r=a.filter(x=>x!==s);h+=spread(r.slice(0,7))+(s?full(s):'')+spread(r.slice(7))}
  return h+(L.length>shown?`<button type="button" class="more">Show more stories</button>`:'');
 }
 function home(){
- const c=cover(),r=all.filter(x=>x!==c&&!isV(x));document.title='Vitrine';
+ const c=cover(),r=all.filter(x=>x!==c);document.title='Vitrine';
  app.innerHTML=`<div class="cover">${go(c,pic(c,1))}<h1>Vitrine</h1><div class="line"><div><h2>${go(c,head(c))}</h2><p>${by(c)}</p></div><div class="in">${r.slice(0,3).map(x=>go(x,head(x))).join('')}</div></div></div>
 <section class="rm"><h2>Come in. Which room?</h2><div class="d">${Object.keys(ROOMS).filter(n=>face(n)).map(n=>`<a href="#${slug(n)}">${pic(face(n))}<span>${n}<small>${inRoom(n).length} ideas</small></span></a>`).join('')}</div></section>
 <nav aria-label="Topics">${KINDS.map(n=>`<button type="button" data-k="${n}" aria-pressed="${n===topic}">${n}</button>`).join('')}</nav><div id="stories">${stories()}</div>${foot}`;
 }
 function room(n){
- const f=face(n),a=inRoom(n),best=a.filter(x=>x.b&&!isV(x)&&x!==f).sort((x,y)=>y.w/y.h-x.w/x.h),big=best.slice(0,3);document.title=n+' | Vitrine';
+ const f=face(n),a=inRoom(n),best=a.filter(x=>x.b&&x!==f).sort((x,y)=>y.w/y.h-x.w/x.h),big=best.slice(0,3);document.title=n+' | Vitrine';
  app.innerHTML=`<div class="cover room ${n.length>8?'long':''}">${pic(f,1)}<h1>${n}</h1><a class="back" href="#home">Back to the house</a><p class="ct">${a.length} ideas</p></div>
-<nav aria-label="Rooms">${Object.keys(ROOMS).map(m=>`<a href="#${slug(m)}" ${m===n?'aria-current="page"':''}>${m}</a>`).join('')}</nav><div class="stack ${n==='Bedroom'?'bed':''}">${big.map(full).join('')}</div>${spread(weave(a.filter(x=>!big.includes(x))))}${foot}`;
+<nav aria-label="Rooms">${Object.keys(ROOMS).map(m=>`<a href="#${slug(m)}" ${m===n?'aria-current="page"':''}>${m}</a>`).join('')}</nav><div class="stack ${n==='Bedroom'?'bed':''}">${big.map(full).join('')}</div>${spread(a.filter(x=>!big.includes(x)))}${foot}`;
 }
 let homeY=0,at=null;
 function route(){const n=Object.keys(ROOMS).find(n=>slug(n)===location.hash.slice(1));if(at===null&&n)homeY=innerHeight;n?room(n):home();scrollTo(0,n?0:homeY);at=n||''}
@@ -88,6 +84,5 @@ addEventListener('hashchange',()=>{if(all.length)route()});
 app.addEventListener('click',e=>{const k=e.target.closest('[data-k]'),m=e.target.closest('.more'),s=document.getElementById('stories');
  if(k){topic=k.dataset.k;shown=PAGE;app.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',b===k));s.innerHTML=stories()}
  if(m){const n=s.querySelectorAll('a').length;shown+=PAGE;s.innerHTML=stories();s.querySelectorAll('a')[n]?.focus({preventScroll:true})}});
-const load=f=>fetch(f).then(r=>{if(!r.ok)throw 0;return r.json()});
-Promise.all([load('items.json'),load('instagram.json').catch(()=>[])]).then(([a,g])=>{all=weave([...mix(a),...mix(g)]);route()}).catch(()=>{app.innerHTML='<p style="padding:40px 4vw">The stories didn’t load. Refresh the page to try again.</p>'});
+fetch('items.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(a=>{all=mix(a);route()}).catch(()=>{app.innerHTML='<p style="padding:40px 4vw">The stories didn’t load. Refresh the page to try again.</p>'});
 </script></body></html>

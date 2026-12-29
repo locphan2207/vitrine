@@ -22,22 +22,23 @@ You are a dev session on locphan2207/vitrine. Work on branch `<branch>` from ori
 
 ## Constraints
 Follow AGENTS.md and its hard rules: real photos only, never generated ones; the magazine look, not a
-photo wall; Instagram videos only, mixed in with the articles; every story links to its original;
-headlines say only what the caption and cover show; no scraping; no tokens or .env* files committed;
+photo wall; articles only, no videos; GitHub holds code only, with no stories or
+photos; every story links to its original;
+headlines say only what the article and its photo show; no scraping; no tokens or .env* files committed;
 no model names in anything published. Keep the diff to the task. Update AGENTS.md in the same PR if
 this change affects commands, files, or how collecting works.
 <files other parallel sessions own — do not touch them>
 
 ## Verify
 <keep the line(s) that fit this task, delete the others>
+Page, articles or collectors: copy the stories and photos from the owner's private preview into content/ first.
 Page or design: run `node tests/check.js <folder>`; it must print PASSED. Look at the desktop and phone
 screenshots yourself, publish them as a private Artifact page (no one can open a path in your
 container), and put the link in the PR and your report.
-Articles or videos: run the collector, look at every new picture, fix rooms and topics, and leave out
-ads and loud covers. Attach a contact sheet with headlines on a private Artifact page, then run
-`node tests/check.js`.
-Collectors: show a real run and that existing stories were kept. If there is no Meta token, test
-instagram.py against a stand-in server through GRAPH_URL and say so. Never print or ask for a token.
+Articles: run the collector, look at every new picture, fix rooms and topics, and leave out
+ads and loud lettering. Attach a contact sheet with headlines on a private Artifact page, then run
+`node tests/check.js`. Don't put new stories on a branch or in a PR; report the link instead.
+Collectors: show a real run and that existing stories were kept.
 Deploy: from clean, up-to-date main, the site/ folder only, with the command in AGENTS.md; open the
 live address at desktop and phone sizes and report it.
 Docs or skills only: no build or browser run.
@@ -53,7 +54,7 @@ its description says what changed, why, and the verification results, in plain w
 do NOT open a PR; report the link and wait>
 
 ## Reporting back
-When the PR is open, or if you need a decision, call `send_message` with `session_id`
+When the PR is open (for articles, when the contact sheet is ready), or if you need a decision, call `send_message` with `session_id`
 `@parent`: the PR link, what changed, the verification results, the Artifact link (if any), and
 anything you did differently from this brief and why. Put any decision you need in the report
 rather than stopping to wait.
