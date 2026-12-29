@@ -49,8 +49,8 @@ for displaying a collection.
 | `tests/test_*.py`, `tests/fake_storage.py` | Tests of the collector, the review tool and the storage file, with made-up feeds and a stand-in for Google's storage |
 | `tests/check.js` | Browser check of every page at desktop and phone size, and of a room with too few stories, a story's own `focus`, no stories and failed loading |
 | `server/` | The small web server that will run the public website. It sends the page, `items.json`, `robots.txt` and photos, and answers "not found" to everything else |
-| `infra/` | Google Cloud setup scripts (`setup.sh`, `setup-trigger.sh`, `create-reviewer-key.sh`, `check.sh`). Configured through environment variables; hold no project IDs, account IDs or keys |
-| `cloudbuild.yaml` | Cloud Build steps run after a merge to `main`: builds `server/Dockerfile`, pushes the image to Artifact Registry and updates the Cloud Run service without changing its settings |
+| `infra/` | Google Cloud setup and deploy scripts (`setup.sh`, `deploy.sh`, `create-reviewer-key.sh`, `check.sh`). Configured through environment variables; hold no project IDs, account IDs or keys |
+| `cloudbuild.yaml` | Cloud Build steps run by `infra/deploy.sh` from clean, up-to-date `main` (controlled by `/team-lead`, never on pull requests): builds `server/Dockerfile`, pushes the image to Artifact Registry and updates the Cloud Run service without changing its settings |
 | `docs/sources.md` | The sites we collect from, the ones to ask first, and the ones turned down, with why |
 | `docs/infrastructure.md` | The design for running Vitrine in Google Cloud. Approved 29 December 2026, not built yet |
 | `design-options/`, `index-photo-wall.html` | Earlier designs, for reference only. Their preview pictures aren't in the repository |

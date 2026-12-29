@@ -1,5 +1,6 @@
-# Build and deploy Vitrine to Cloud Run after a merge to main.
-# Triggered by Cloud Build with _REGION, _REPO, and _SERVICE substitutions.
+# Build and deploy Vitrine to Cloud Run.
+# Run by infra/deploy.sh from a clean, up-to-date checkout of main, with
+# _REGION, _REPO, _SERVICE, and _TAG substitutions.
 # Updates only the container image on the existing Cloud Run service so its
 # service account, storage mount, instance cap, and public access settings stay intact.
 
@@ -7,6 +8,7 @@ substitutions:
   _REGION: us-central1
   _REPO: vitrine
   _SERVICE: vitrine
+  _TAG: latest
 
 steps:
   - id: build
@@ -16,7 +18,7 @@ steps:
       - -f
       - server/Dockerfile
       - -t
-      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:$SHORT_SHA'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:${_TAG}'
       - -t
       - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest'
       - .
@@ -25,7 +27,7 @@ steps:
     name: gcr.io/cloud-builders/docker
     args:
       - push
-      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:$SHORT_SHA'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:${_TAG}'
 
   - id: deploy
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
@@ -36,13 +38,12 @@ steps:
       - run
       - deploy
       - '${_SERVICE}'
-      - '--image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:$SHORT_SHA'
+      - '--image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:${_TAG}'
       - '--region=${_REGION}'
       - '--project=$PROJECT_ID'
       - --quiet
 
 images:
-  - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:$SHORT_SHA'
   - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest'
 
 options:
