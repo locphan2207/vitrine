@@ -35,7 +35,8 @@ flowchart TD
   time, so a story we take down leaves the page at once. A copy already in someone's browser can last that day.
 - `robots.txt` asks search engines and other bots to leave the photos alone. Well-behaved ones will.
 - The page's footer gives sites a way to ask us to take their stories down.
-- A room with no stories is hidden until it has some.
+- A room with fewer than 3 stories is hidden until it has 3. Its stories stay on the home page.
+- With no `items.json`, or an empty one, the page says "Vitrine opens soon".
 
 ### Which stories are shown
 
@@ -257,11 +258,9 @@ The only complete copy is the owner's private preview: 132 articles and 213 phot
 
 Nothing below starts before the owner's OK.
 
-1. Write the website server, the job and the build file. Change `collect.py`. In `site/index.html`, hide a room
-   with no stories everywhere: today its door is hidden, but the menu inside the other rooms still lists it and
-   its address stops with an error. The six chosen door photos are all from held stories, so pick new ones
-   from the shown stories. Add the takedown contact. Change `tests/check.js`, which expects stories in
-   every room. Test without touching Google.
+1. Write the website server, the job and the build file. Change `collect.py`. The page is
+   ready: rooms with fewer than 3 stories are hidden everywhere, and the door photos come from shown stories.
+   Test without touching Google.
 2. The owner pastes one prompt into Claude in Chrome. It makes a separate project for Vitrine in the owner's
    existing Google Cloud account and links it to the billing account already there. It sets up the buckets,
    identities, timer, alerts and spend stop, connects GitHub, saves the reviewer's key and tests it all. It
