@@ -1,21 +1,20 @@
 """A stand-in for Google Cloud Storage, for tests. It keeps everything in memory and never touches Google.
 
     with FakeStorage() as fake:
-        fake.add_bucket('live', collector='viewer', reviewer='user')
+        fake.add_bucket('live', reviewer='user')
         fake.put('live', 'site/items.json', b'[]')
-        os.environ['STORAGE_ENDPOINT'] = fake.url('collector')   # who the requests come from
+        os.environ['STORAGE_ENDPOINT'] = fake.url('reviewer')   # who the requests come from
 
 It copies the parts of the real JSON API that storage.py uses: generations, preconditions, soft delete and
 restore, long lists in pages, and a "not allowed" for anything the caller's role doesn't include.
-`fail()` forces errors, `log` holds every request, and `metadata_host` plays Cloud Run's sign-in server.
+`fail()` forces errors, and `log` holds every request.
 """
 import base64, hashlib, json, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
 # The object permissions in Google's predefined roles. None of them can read a bucket's own details.
-ROLES = {'viewer': {'get', 'list'}, 'creator': {'create'}, 'user': {'get', 'list', 'create', 'delete', 'restore'}}
-TOKEN = 'made-up-token-that-must-never-be-printed'
+ROLES = {'viewer': {'get', 'list'}, 'user': {'get', 'list', 'create', 'delete', 'restore'}}
 
 
 class Refused(Exception):
@@ -37,7 +36,6 @@ class FakeStorage:
             def log_message(self, *a): pass
 
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-        self.metadata_host = f'127.0.0.1:{self.server.server_port}'
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': .02}, daemon=True)
 
     def __enter__(self): self.thread.start(); return self
@@ -45,12 +43,11 @@ class FakeStorage:
 
     # What a test uses
 
-    def url(self, identity): return f'http://{self.metadata_host}/as/{identity}'
+    def url(self, identity): return f'http://127.0.0.1:{self.server.server_port}/as/{identity}'
 
     def add_bucket(self, bucket, **roles):
-        """add_bucket('waiting', collector='viewer creator') gives the collector both roles there."""
         self.live[bucket], self.deleted[bucket] = {}, []
-        self.roles[bucket] = {who: set().union(*(ROLES[r] for r in names.split())) for who, names in roles.items()}
+        self.roles[bucket] = {who: ROLES[role] for who, role in roles.items()}
 
     def put(self, bucket, name, data, kind='application/octet-stream'):
         """Save a file as someone else would, without a role or a line in the log. Returns its generation."""
@@ -77,9 +74,6 @@ class FakeStorage:
     def handle(self, h):
         body = h.rfile.read(int(h.headers.get('Content-Length') or 0))
         url = urlsplit(h.path)
-        if url.path.startswith('/computeMetadata/'):
-            if h.headers.get('Metadata-Flavor') != 'Google': return self.answer(h, 403, {})
-            return self.answer(h, 200, {'access_token': TOKEN, 'expires_in': 3600, 'token_type': 'Bearer'})
         q = {k: v[0] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
         _, _, who, *path = url.path.split('/')
         path = [unquote(p) for p in path]

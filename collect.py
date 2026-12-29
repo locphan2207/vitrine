@@ -6,10 +6,11 @@ Run it again any time: it adds what is new and keeps what it already has, includ
 from sites that are no longer in sources.json.
 Set CONTENT_DIR to keep the stories and photos in another folder.
 
-With LIVE_BUCKET and WAITING_BUCKET set it is the scheduled job instead: it saves only stories that aren't in
-Google Cloud Storage yet, in a new folder in the waiting bucket, and ends with an error if a feed failed.
+For the weekly review, set LIVE_BUCKET to the Google Cloud Storage bucket behind the website. It then saves only
+stories that aren't shown, weren't removed and aren't over a year old, in new-stories/, and ends with an error if
+a feed failed. It only reads the bucket. Publishing is the review tool's work.
 """
-import concurrent.futures as cf, datetime, hashlib, html, io, json, os, pathlib, re, secrets, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+import concurrent.futures as cf, datetime, hashlib, html, io, json, os, pathlib, re, sys, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 from PIL import Image
@@ -38,8 +39,15 @@ TAGS = [('Makeovers', r'before & after|remodel & renovation|renovations'), ('Hom
 ROOMS = [('Kitchen', r'kitchen|pantry'), ('Bathroom', r'bath(room)?s?\b|shower|powder room'), ('Living room', r'living room|sofa|fireplace'),
          ('Bedroom', r'bedroom|headboard|bedding|\bbeds?\b'), ('Dining room', r'dining|breakfast room'), ('Outdoor', r'garden|patio|outdoor|backyard|porch|deck\b')]
 
-# For sites whose text we may not copy ("own_headline" in sources.json). A person writes the real one at review.
+# For sites whose text we may not copy ("own_headline" in sources.json). The real one is written at review.
 TO_WRITE = '[Write our own headline]'
+
+# The website shows a story until its article is this old.
+MAX_AGE_DAYS = 365
+
+def oldest_shown():
+    """The earliest article date the website shows, written like the dates in items.json."""
+    return (datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(MAX_AGE_DAYS)).isoformat()
 
 def get(url, tries=2):
     url = urllib.parse.quote(html.unescape(url), safe=":/?&=%,+@~#;")
@@ -68,7 +76,8 @@ def read(src, failed):
             for x in stories(src, ET.fromstring(get(src['feed'] + (f'?paged={page}' if page > 1 else '')))): found.append(x)
         except Exception as e:
             print(f"  {src['name']} page {page}: {e}")
-            if not (page > 1 and isinstance(e, urllib.error.HTTPError) and e.code == 404): failed.append(f"{src['name']} ({src['feed']}, page {page}: {e})")
+            if not (page > 1 and isinstance(e, urllib.error.HTTPError) and e.code == 404):
+                failed.append(f"{src['name']} ({src['feed']}, page {page}: {e})")
             break
         time.sleep(1)
     return found[:src.get('max', 60)]
@@ -123,73 +132,49 @@ def thumbs(items, img):
         time.sleep(.25)
     return ok
 
-def collect(have, img):
-    """The stories whose ids aren't in have, by id, with their photos saved in img, and the feeds that failed."""
-    sources, found, failed = json.loads((ROOT / 'sources.json').read_text()), {}, []
-    names = list(dict.fromkeys(s['name'] for s in sources))
-    def one(name):  # a site with two feeds is read in one go, so a story in both is added once
-        new = {x['id']: x for s in sources if s['name'] == name for x in read(s, failed) if x['id'] not in have}
-        return name, thumbs(list(new.values()), img)
-    with cf.ThreadPoolExecutor(len(names)) as ex:
-        for name, new in ex.map(one, names):
-            print(f'{name}: {len(new)} new'); found.update({x['id']: x for x in new})
-    return found, failed
-
-def listing(items):
-    items = sorted(({k: v for k, v in x.items() if k != 'photo'} for x in items), key=lambda x: x['date'], reverse=True)
-    return '[\n' + ',\n'.join(json.dumps(x, ensure_ascii=False) for x in items) + '\n]'
-
-def run_local():
-    content = ROOT / (os.environ.get('CONTENT_DIR') or 'content')
-    out, img = content / 'items.json', content / 'img'
-    img.mkdir(parents=True, exist_ok=True)
-    have = {x['id']: x for x in json.loads(out.read_text())} if out.exists() else {}
-    have.update(collect(have, img)[0])
-    out.write_text(listing(have.values()))
-    print(len(have), 'articles in total')
-
-def known(live, waiting):
-    """The ids of every story we already have or turned down. Stops the run if a list is there but can't be read."""
-    storage.list_files(live, 'rejected.json')  # fails if the bucket's name is wrong, which would look like missing lists
-    lists = [(live, 'site/items.json'), (live, 'held/items.json'), (live, 'rejected.json')]
-    # A run's folder counts only once its items.json is there.
-    lists += [(waiting, f.name) for f in storage.list_files(waiting) if re.fullmatch(r'[^/]+/items\.json', f.name)]
+def known(bucket):
+    """The ids of the stories that are shown or were removed. A list that isn't there yet counts as empty."""
+    storage.list_files(bucket, 'removed.json')  # fails if the bucket's name is wrong, which would look like missing lists
     ids = set()
-    for bucket, name in lists:
+    for name in ('site/items.json', 'removed.json'):
         try: data = storage.read(bucket, name)[0]
         except storage.NotFound: print(f'{name} is not there yet'); continue
         try:
             entries = json.loads(data)
-            new = [x if isinstance(x, str) else x['id'] for x in entries]
-            if not isinstance(entries, list) or not all(isinstance(i, str) for i in new): raise ValueError('not a list of stories or ids')
+            if not isinstance(entries, list) or not all(isinstance(x['id'], str) for x in entries): raise ValueError('not a list of stories with ids')
         except (ValueError, TypeError, KeyError) as e: raise storage.StorageError(f"{name} can't be understood: {e!r}") from None
-        ids.update(new)
+        ids.update(x['id'] for x in entries)
     return ids
 
-def run_job(live, waiting):
-    have = known(live, waiting)
-    print(len(have), 'stories to skip')
-    with tempfile.TemporaryDirectory() as tmp:
-        new, failed = collect(have, pathlib.Path(tmp))
-        if new:
-            folder = f'{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%d}-{secrets.token_hex(4)}'
-            try:
-                for x in new.values():
-                    for f in [f"{x['id']}.jpg"] + [f"{x['id']}-big.jpg"] * ('b' in x):
-                        storage.create(waiting, f'{folder}/img/{f}', pathlib.Path(tmp, f).read_bytes(), 'image/jpeg')
-                storage.create(waiting, f'{folder}/items.json', listing(new.values()).encode(), 'application/json')  # last: it marks the folder as finished
-            except storage.StorageError as e:
-                sys.exit('; '.join([f'Upload failed, {folder} is unfinished: {e}'] + [f'Feed failed: {f}' for f in failed]))
-            print(f'{len(new)} new stories saved in {folder}')
-        else: print('Nothing new, so no folder was written')
-    if failed: sys.exit('Feed failed: ' + '; '.join(failed))
+def collect(folder, skip=frozenset(), oldest=''):
+    """Adds new stories to the folder, except ids in skip and articles from before oldest. Returns the feeds that failed."""
+    out, img = folder / 'items.json', folder / 'img'
+    have = {x['id']: x for x in json.loads(out.read_text())} if out.exists() else {}
+    if skip & have.keys(): sys.exit(f'{folder} already holds stories that are shown or were removed. Set CONTENT_DIR to an empty folder.')
+    img.mkdir(parents=True, exist_ok=True)
+    sources, failed = json.loads((ROOT / 'sources.json').read_text()), []
+    names = list(dict.fromkeys(s['name'] for s in sources))
+    def one(name):  # a site with two feeds is read in one go, so a story in both is added once
+        new = {x['id']: x for s in sources if s['name'] == name for x in read(s, failed)
+               if x['id'] not in have and x['id'] not in skip and x['date'] >= oldest}
+        return name, thumbs(list(new.values()), img)
+    with cf.ThreadPoolExecutor(len(names)) as ex:
+        for name, new in ex.map(one, names):
+            print(f'{name}: {len(new)} new'); have.update({x['id']: x for x in new})
+    items = sorted(({k: v for k, v in x.items() if k != 'photo'} for x in have.values()), key=lambda x: x['date'], reverse=True)
+    out.write_text('[\n' + ',\n'.join(json.dumps(x, ensure_ascii=False) for x in items) + '\n]')
+    print(len(items), 'articles in total')
+    return failed
 
 def main():
-    live, waiting = os.environ.get('LIVE_BUCKET'), os.environ.get('WAITING_BUCKET')
-    if not live and not waiting: run_local()
-    elif not live or not waiting: sys.exit('Set both LIVE_BUCKET and WAITING_BUCKET, or neither.')
-    else:
-        try: run_job(live, waiting)
-        except storage.StorageError as e: sys.exit(f'Stopped before collecting: {e}')
+    bucket, chosen = os.environ.get('LIVE_BUCKET'), os.environ.get('CONTENT_DIR')
+    if not bucket: collect(ROOT / (chosen or 'content')); return
+    try: skip = known(bucket)
+    except storage.StorageError as e: sys.exit(f'Stopped before collecting: {e}')
+    print(len(skip), 'stories to skip')
+    folder = ROOT / (chosen or 'new-stories')
+    failed = collect(folder, skip, oldest_shown())
+    print('Ready to review in', folder)
+    if failed: sys.exit('Feed failed: ' + '; '.join(failed))
 
 if __name__ == '__main__': main()

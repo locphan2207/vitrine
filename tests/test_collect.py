@@ -1,26 +1,32 @@
-"""Runs collect.py as the scheduled job and locally, with made-up feeds and the stand-in for storage.
+"""Runs collect.py for the weekly review and on its own, with made-up feeds and the stand-in for storage.
 
-Each run is a real `python3 collect.py` in a temporary copy of the project that has its own sources.json.
+Each run is a real collect.py, without its pauses, in a temporary copy of the project that has its own sources.json.
 Run: python3 -m unittest discover tests
 """
-import hashlib, io, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, unittest
+import datetime, hashlib, io, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, unittest
+from email.utils import format_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / 'tests')]
+import collect
 from fake_storage import FakeStorage
 
+NOW = datetime.datetime.now(datetime.timezone.utc)
+NO_PAUSES = 'import runpy, time; time.sleep = lambda s: None; runpy.run_path("collect.py", run_name="__main__")'
 
+
+def day(age): return (NOW - datetime.timedelta(age)).date().isoformat()
 def blank(width, height):
     out = io.BytesIO(); Image.new('RGB', (width, height), 'grey').save(out, 'JPEG'); return out.getvalue()
 
 
 class Sites:
-    """Made-up blogs. pages['/oak'] is a list of feed pages, each a list of (slug, title); a missing page is a 404."""
+    """Made-up blogs. pages['/oak'] is a list of feed pages, each a list of (slug, title, days old); a missing page is a 404."""
     def __init__(self):
-        self.pages, self.broken = {}, {}
+        self.pages, self.broken, self.asked = {}, {}, []
         self.photos = {'/small.jpg': blank(800, 600), '/large.jpg': blank(1600, 1200)}
         sites = self
 
@@ -29,6 +35,7 @@ class Sites:
                 path, _, query = self.path.partition('?')
                 n = int(query.partition('paged=')[2] or 1)
                 pages = sites.pages.get(path, [])
+                sites.asked.append(path)
                 if (path, n) in sites.broken: status, body = sites.broken[path, n]
                 elif path in sites.photos: status, body = 200, sites.photos[path]
                 elif n <= len(pages): status, body = 200, sites.feed(path, pages[n - 1])
@@ -49,177 +56,168 @@ class Sites:
     def feed(self, path, stories):
         photo = 'large' if path == '/oak' else 'small'
         return ('<rss><channel>' + ''.join(
-            f'<item><title>{title}</title><link>{self.link(slug)}</link><pubDate>Mon, 0{i + 1} Dec 2025 09:00:00 +0000</pubDate>'
-            f'<enclosure url="{self.home}/{photo}.jpg"/></item>' for i, (slug, title) in enumerate(stories)) + '</channel></rss>').encode()
+            f'<item><title>{title}</title><link>{self.link(slug)}</link><pubDate>{format_datetime(NOW - datetime.timedelta(age))}</pubDate>'
+            f'<enclosure url="{self.home}/{photo}.jpg"/></item>' for slug, title, age in stories) + '</channel></rss>').encode()
 
 
 class CollectCase(unittest.TestCase):
     def setUp(self):
         self.sites = self.enterContext(Sites())
-        self.sites.pages = {'/oak': [[('a', 'A calm kitchen'), ('b', 'A small bathroom')]], '/elm': [[('c', 'A garden house')]]}
+        self.sites.pages = {'/oak': [[('a', 'A calm kitchen', 2), ('b', 'A small bathroom', 1)]], '/elm': [[('c', 'A garden house', 3)]]}
         self.project = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
-        for f in ('collect.py', 'storage.py'):
-            if (ROOT / f).exists(): shutil.copy(ROOT / f, self.project)
+        for f in ('collect.py', 'storage.py'): shutil.copy(ROOT / f, self.project)
         self.sources(dict(name='Oak Blog', feed='/oak', pages=1), dict(name='Elm Blog', feed='/elm', pages=1))
 
     def sources(self, *sources):
         (self.project / 'sources.json').write_text(json.dumps([{**s, 'feed': self.sites.home + s['feed']} for s in sources]))
 
     def run_it(self, **env):
-        clean = {k: v for k, v in os.environ.items() if k not in ('CONTENT_DIR', 'LIVE_BUCKET', 'WAITING_BUCKET', 'STORAGE_ENDPOINT', 'CLOUD_RUN_JOB', 'K_SERVICE')}
-        r = subprocess.run([sys.executable, 'collect.py'], cwd=self.project, env={**clean, **env}, capture_output=True, text=True, timeout=120)
+        clean = {k: v for k, v in os.environ.items() if k not in ('CONTENT_DIR', 'LIVE_BUCKET', 'STORAGE_ENDPOINT')}
+        r = subprocess.run([sys.executable, '-c', NO_PAUSES], cwd=self.project, env={**clean, **env}, capture_output=True, text=True, timeout=120)
         self.out = r.stdout + r.stderr
         return r.returncode
 
+    def files(self, folder): return {str(p.relative_to(folder)): p.read_bytes() for p in folder.rglob('*') if p.is_file()}
+    def saved(self, folder): return json.loads((folder / 'items.json').read_text())
 
-class Job(CollectCase):
+
+class Weekly(CollectCase):
+    """With LIVE_BUCKET set."""
     def setUp(self):
         super().setUp()
-        self.fake = self.enterContext(FakeStorage(page_size=2))  # so every list takes several pages
-        self.fake.add_bucket('live', collector='viewer')
-        self.fake.add_bucket('waiting', collector='viewer creator')
+        self.fake = self.enterContext(FakeStorage(page_size=2))
+        self.fake.add_bucket('live', reviewer='user')  # it could write, so staying away from that is up to collect.py
+        self.new = self.project / 'new-stories'
 
-    def job(self): return self.run_it(LIVE_BUCKET='live', WAITING_BUCKET='waiting', STORAGE_ENDPOINT=self.fake.url('collector'))
-    def folders(self): return sorted({n.split('/')[0] for n in self.fake.names('waiting')})
-    def saved(self, folder): return json.loads(self.fake.get('waiting', f'{folder}/items.json'))
-    def ids(self, folder): return {x['id'] for x in self.saved(folder)}
+    def tearDown(self):
+        """After every test, whatever happened in it: the run only listed and read."""
+        self.assertLessEqual({op for _, op, *_ in self.fake.log}, {'list', 'read'})
+        self.assertEqual(self.fake.deleted['live'], [])
 
-    def assertNothingElseTouched(self, before):
-        """Only new files in waiting: nothing overwritten, deleted or refused, and live is as it was."""
-        self.assertEqual(self.fake.files('live'), before[0])
-        self.assertEqual({n: f for n, f in self.fake.files('waiting').items() if n in before[1]}, before[1])
-        self.assertEqual((self.fake.deleted['live'], self.fake.deleted['waiting']), ([], []))
-        self.assertLessEqual({(op, b) for _, op, b, _, _ in self.fake.log}, {('list', 'live'), ('read', 'live'), ('list', 'waiting'), ('read', 'waiting'), ('create', 'waiting')})
-        self.assertNotIn(403, [status for *_, status in self.fake.log])
+    def put(self, name, entries): self.fake.put('live', name, json.dumps(entries).encode())
+    def weekly(self, **env): return self.run_it(**{'LIVE_BUCKET': 'live', 'STORAGE_ENDPOINT': self.fake.url('reviewer'), **env})
+    def ids(self): return {x['id'] for x in self.saved(self.new)}
+    def slugs(self, slugs): return {self.sites.id(s) for s in slugs}
 
-    def before(self): return self.fake.files('live'), self.fake.files('waiting')
+    def test_a_normal_run_saves_only_the_new_stories_in_a_local_folder(self):
+        self.put('site/items.json', [{'id': 'old', 'title': 'Old'}])
+        before = self.fake.files('live')
+        self.assertEqual(self.weekly(), 0, self.out)
+        self.assertEqual(self.ids(), self.slugs('abc'))
+        self.assertEqual(self.saved(self.new)[1], dict(
+            id=self.sites.id('a'), title='A calm kitchen', url=self.sites.link('a'), source='Oak Blog', date=day(2), kind='Decorating', rooms=['Kitchen'], b=1, w=760, h=570))
+        self.assertEqual({p.name for p in (self.new / 'img').iterdir()},
+                         {f'{i}.jpg' for i in self.slugs('abc')} | {f'{i}-big.jpg' for i in self.slugs('ab')})
+        self.assertEqual(self.fake.files('live'), before)
+        self.assertFalse((self.project / 'content').exists())
 
-    def test_a_normal_run_saves_photos_first_and_the_list_last(self):
-        self.fake.put('live', 'site/items.json', json.dumps([{'id': 'old', 'title': 'Old'}]).encode())
-        before = self.before()
-        self.assertEqual(self.job(), 0, self.out)
-        folder, = self.folders()
-        self.assertRegex(folder, r'^\d{4}-\d\d-\d\d-\w+$')
-        self.assertEqual(self.ids(folder), {self.sites.id(s) for s in 'abc'})
-        written = [name for _, op, _, name, _ in self.fake.log if op == 'create']
-        self.assertEqual(written[-1], f'{folder}/items.json')
-        big = [f'{folder}/img/{self.sites.id(s)}-big.jpg' for s in 'ab']
-        self.assertEqual(sorted(written[:-1]), sorted([f'{folder}/img/{self.sites.id(s)}.jpg' for s in 'abc'] + big))
-        story = next(x for x in self.saved(folder) if x['id'] == self.sites.id('a'))
-        self.assertEqual(story, dict(id=self.sites.id('a'), title='A calm kitchen', url=self.sites.link('a'), source='Oak Blog', date='2025-12-01',
-                                     kind='Decorating', rooms=['Kitchen'], b=1, w=760, h=570))
-        self.assertEqual(Image.open(io.BytesIO(self.fake.get('waiting', big[0]))).size, (1500, 1125))
-        self.assertNothingElseTouched(before)
+    def test_content_dir_picks_another_folder(self):
+        with tempfile.TemporaryDirectory() as other:
+            self.assertEqual(self.weekly(CONTENT_DIR=other), 0, self.out)
+            self.assertEqual(len(self.saved(pathlib.Path(other))), 3)
+        self.assertFalse(self.new.exists())
 
     def test_missing_lists_count_as_empty(self):
-        self.assertEqual(self.job(), 0, self.out)
-        self.assertEqual(len(self.ids(self.folders()[0])), 3)
+        self.assertEqual(self.weekly(), 0, self.out)
+        self.assertEqual(self.ids(), self.slugs('abc'))
 
-    def test_a_repeated_run_writes_nothing_and_says_so(self):
-        self.job(); before = self.before()
-        self.assertEqual(self.job(), 0, self.out)
-        self.assertEqual(self.before(), before)
-        self.assertIn('Nothing new', self.out)
+    def test_a_repeated_run_changes_nothing(self):
+        self.weekly(); before = self.files(self.new)
+        self.assertEqual(self.weekly(), 0, self.out)
+        self.assertEqual(self.files(self.new), before)
 
-    def test_a_later_run_saves_only_what_is_new_in_its_own_folder(self):
-        self.job(); before = self.before(); first, = self.folders()
-        self.sites.pages['/elm'][0].append(('d', 'A new porch'))
-        self.assertEqual(self.job(), 0, self.out)
-        second, = set(self.folders()) - {first}
-        self.assertEqual(self.ids(second), {self.sites.id('d')})
-        self.assertNothingElseTouched(before)
+    def test_a_repeated_run_keeps_corrections_made_during_the_review(self):
+        self.weekly(); items = self.saved(self.new); items[0]['title'] = 'Our own words'
+        (self.new / 'items.json').write_text(json.dumps(items))
+        self.weekly()
+        self.assertEqual(self.saved(self.new), items)
 
-    def test_shown_held_and_rejected_stories_do_not_come_back(self):
-        self.fake.put('live', 'site/items.json', json.dumps([{'id': self.sites.id('a')}]).encode())
-        self.fake.put('live', 'held/items.json', json.dumps([{'id': self.sites.id('b')}]).encode())
-        self.fake.put('live', 'rejected.json', json.dumps([self.sites.id('c')]).encode())
-        self.assertEqual(self.job(), 0, self.out)
-        self.assertEqual(self.folders(), [])
+    def test_shown_and_removed_stories_do_not_come_back(self):
+        self.put('site/items.json', [{'id': self.sites.id('a'), 'title': 'A calm kitchen'}])
+        self.put('removed.json', [{'id': self.sites.id('c'), 'date': day(9), 'reason': 'an ad'}])
+        self.assertEqual(self.weekly(), 0, self.out)
+        self.assertEqual(self.ids(), self.slugs('b'))
 
-    def test_a_run_that_stops_halfway_is_ignored_and_the_retry_uses_a_new_folder(self):
-        self.fake.fail('create', name=self.sites.id('b'), status=500, times=99)
-        self.assertNotEqual(self.job(), 0)
-        half, = self.folders()
-        self.assertNotIn(f'{half}/items.json', self.fake.names('waiting'))
-        self.assertIn(half, self.out)
-        before = self.before(); self.fake.failures.clear()
-        self.assertEqual(self.job(), 0, self.out)
-        retry, = set(self.folders()) - {half}
-        self.assertEqual(len(self.ids(retry)), 3)
-        self.assertNothingElseTouched(before)
+    def test_an_article_over_a_year_old_is_skipped(self):
+        self.sites.pages['/elm'] = [[('just', 'A year old today', collect.MAX_AGE_DAYS), ('over', 'A day too old', collect.MAX_AGE_DAYS + 1)]]
+        self.assertEqual(self.weekly(), 0, self.out)
+        self.assertEqual(self.ids(), self.slugs(['a', 'b', 'just']))
+        self.assertEqual(self.sites.asked.count('/small.jpg'), 1)  # its photo isn't fetched either
 
     def test_a_failing_feed_is_named_and_the_others_are_saved(self):
         self.sites.broken['/elm', 1] = 500, b''
-        self.assertNotEqual(self.job(), 0)
-        self.assertEqual(self.ids(self.folders()[0]), {self.sites.id('a'), self.sites.id('b')})
+        self.assertNotEqual(self.weekly(), 0)
+        self.assertEqual(self.ids(), self.slugs('ab'))
         last = self.out.strip().splitlines()[-1]
         self.assertIn('Elm Blog', last); self.assertNotIn('Oak Blog', last)
 
-    def test_a_failing_feed_is_an_error_even_when_nothing_is_new(self):
-        self.job(); self.sites.broken['/elm', 1] = 404, b''
-        self.assertNotEqual(self.job(), 0)
+    def test_a_missing_first_page_is_a_failure_even_when_nothing_is_new(self):
+        self.weekly(); self.sites.broken['/elm', 1] = 404, b''
+        self.assertNotEqual(self.weekly(), 0)
         self.assertIn('Elm Blog', self.out.strip().splitlines()[-1])
-        self.assertEqual(len(self.folders()), 1)
 
     def test_a_feed_that_is_not_a_feed_or_has_a_broken_story_is_a_failure(self):
         for body in (b'<html>Checking your browser', b'<rss><channel><item><title>No date</title><enclosure url="http://x/y.jpg"/></item></channel></rss>'):
             with self.subTest(body):
                 self.sites.broken['/elm', 1] = 200, body
-                self.assertNotEqual(self.job(), 0)
+                self.assertNotEqual(self.weekly(), 0)
                 self.assertIn('Elm Blog', self.out.strip().splitlines()[-1])
-        self.assertEqual(self.ids(self.folders()[0]), {self.sites.id('a'), self.sites.id('b')})
+                self.assertEqual(self.ids(), self.slugs('ab'))
 
     def test_the_end_of_a_feed_is_not_a_failure_but_a_broken_later_page_is(self):
         self.sources(dict(name='Oak Blog', feed='/oak', pages=3))
-        self.assertEqual(self.job(), 0, self.out)
-        self.sites.pages['/oak'][0].append(('e', 'A bedroom')); self.sites.broken['/oak', 2] = 503, b''
-        self.assertNotEqual(self.job(), 0)
+        self.assertEqual(self.weekly(), 0, self.out)
+        self.sites.broken['/oak', 2] = 503, b''
+        self.assertNotEqual(self.weekly(), 0)
         self.assertIn('page 2', self.out.strip().splitlines()[-1])
-        self.assertIn({self.sites.id('e')}, [self.ids(f) for f in self.folders()])
+        self.assertEqual(self.ids(), self.slugs('ab'))
 
-    def test_an_unreadable_list_stops_the_run_before_collecting(self):
-        good = json.dumps([{'id': 'x'}]).encode()
-        for name in ('site/items.json', 'held/items.json', 'rejected.json'): self.fake.put('live', name, good)
-        self.fake.put('waiting', '2026-01-01-x/items.json', good)
-        before = self.before()
-        def stops(why):
-            with self.subTest(why):
-                self.assertNotEqual(self.job(), 0)
-                self.assertEqual(self.before(), before)
-                self.assertNotIn('Blog', self.out)
-                self.assertNotIn('Traceback', self.out)
-        for name in ('site/items.json', 'held/items.json', 'rejected.json', '2026-01-01-x/items.json'):
-            self.fake.fail('read', name=name, status=403); stops(f'no permission: {name}'); self.fake.failures.clear()
-        self.fake.fail('read', name='held/', status=500, times=99); stops('server error'); self.fake.failures.clear()
-        self.fake.fail('list', status=403, times=99); stops('no permission to list'); self.fake.failures.clear()
-        for bad in (b'[{"id": "x"}', b'', b'\xff\xfe', b'{"x": 1}', b'[{"title": "no id"}]', b'[3]', b'[{"id": null}]'):
-            self.fake.put('live', 'held/items.json', bad); before = self.before(); stops(f'broken list: {bad}')
+    def assertStops(self, why, **env):
+        with self.subTest(why):
+            self.assertNotEqual(self.weekly(**env), 0)
+            self.assertEqual(self.sites.asked, [])
+            self.assertFalse(self.new.exists())
+            self.assertIn('Stopped before collecting', self.out); self.assertNotIn('Traceback', self.out)
+
+    def test_an_unreachable_list_stops_the_run_before_collecting(self):
+        for name in ('site/items.json', 'removed.json'):
+            self.put(name, [{'id': 'x'}])
+            for status in (403, 500):
+                self.fake.fail('read', name=name, status=status, times=99); self.assertStops(f'{status} for {name}'); self.fake.failures.clear()
+
+    def test_a_list_that_makes_no_sense_stops_the_run_before_collecting(self):
+        for name in ('site/items.json', 'removed.json'):
+            for bad in (b'[{"id": "x"}', b'', b'\xff\xfe', b'{"id": "x"}', b'[{"title": "no id"}]', b'["x"]', b'[{"id": null}]'):
+                self.fake.live['live'].clear(); self.fake.put('live', name, bad); self.assertStops(f'{bad} in {name}')
 
     def test_a_wrong_bucket_name_is_not_an_empty_list(self):
-        self.assertNotEqual(self.run_it(LIVE_BUCKET='typo', WAITING_BUCKET='waiting', STORAGE_ENDPOINT=self.fake.url('collector')), 0)
-        self.assertEqual(self.folders(), [])
+        self.assertStops('no such bucket', LIVE_BUCKET='typo')
+
+    def test_a_folder_that_holds_shown_or_removed_stories_is_left_alone(self):
+        """Such as the whole collection in content/, or last week's review."""
+        self.weekly(); before = self.files(self.new); self.sites.asked.clear()
+        self.put('site/items.json', [{'id': self.sites.id('a')}])
+        self.assertNotEqual(self.weekly(), 0)
+        self.assertIn('empty folder', self.out); self.assertNotIn('Traceback', self.out)
+        self.assertEqual((self.files(self.new), self.sites.asked), (before, []))
 
     def test_a_story_without_its_photo_waits_for_the_next_run(self):
         photo = self.sites.photos.pop('/small.jpg')
-        self.assertEqual(self.job(), 0, self.out)
+        self.assertEqual(self.weekly(), 0, self.out)
+        self.assertEqual(self.ids(), self.slugs('ab'))
         self.sites.photos['/small.jpg'] = photo
-        self.job()
-        self.assertEqual(sorted(len(self.ids(f)) for f in self.folders()), [1, 2])
-
-    def test_the_job_leaves_the_project_folder_alone(self):
-        self.job()
-        self.assertEqual({p.name for p in self.project.iterdir()} - {'__pycache__'}, {'collect.py', 'storage.py', 'sources.json'})
+        self.weekly()
+        self.assertEqual(self.ids(), self.slugs('abc'))
 
 
 class Local(CollectCase):
-    def files(self, folder): return {str(p.relative_to(folder)): p.read_bytes() for p in folder.rglob('*') if p.is_file()}
-
+    """Without LIVE_BUCKET."""
     def test_adds_to_content_and_keeps_what_is_there(self):
         content = self.project / 'content'; (content / 'img').mkdir(parents=True)
-        old = dict(id='old', title='Écru “old” story', url='https://example.com/old', source='Gone Blog', date='2024-01-01', kind='DIY', rooms=[], w=1, h=1)
+        old = dict(id='old', title='Écru “old” story', url='https://example.com/old', source='Gone Blog', date='2001-01-01', kind='DIY', rooms=[], w=1, h=1)
         (content / 'items.json').write_text(json.dumps([old])); (content / 'img/old.jpg').write_bytes(b'photo')
         self.assertEqual(self.run_it(), 0, self.out)
-        items = json.loads((content / 'items.json').read_text())
+        items = self.saved(content)
         self.assertEqual([x['id'] for x in items], [self.sites.id('b'), self.sites.id('a'), self.sites.id('c'), 'old'])
         self.assertEqual(items[-1], old)
         self.assertEqual((content / 'img/old.jpg').read_bytes(), b'photo')
@@ -230,21 +228,14 @@ class Local(CollectCase):
     def test_content_dir_picks_another_folder(self):
         with tempfile.TemporaryDirectory() as other:
             self.assertEqual(self.run_it(CONTENT_DIR=other), 0, self.out)
-            self.assertEqual(len(json.loads(pathlib.Path(other, 'items.json').read_text())), 3)
+            self.assertEqual(len(self.saved(pathlib.Path(other))), 3)
         self.assertFalse((self.project / 'content').exists())
 
     def test_a_failing_feed_is_printed_and_the_run_carries_on(self):
         self.sites.broken['/elm', 1] = 500, b''
         self.assertEqual(self.run_it(), 0, self.out)
         self.assertIn('Elm Blog page 1', self.out)
-        self.assertEqual(len(json.loads((self.project / 'content/items.json').read_text())), 2)
-
-    def test_only_one_bucket_is_an_error(self):
-        for name in ('LIVE_BUCKET', 'WAITING_BUCKET'):
-            with self.subTest(name):
-                self.assertNotEqual(self.run_it(**{name: 'x'}), 0)
-                self.assertIn('LIVE_BUCKET', self.out); self.assertIn('WAITING_BUCKET', self.out)
-                self.assertFalse((self.project / 'content').exists())
+        self.assertEqual(len(self.saved(self.project / 'content')), 2)
 
 
 if __name__ == '__main__': unittest.main()

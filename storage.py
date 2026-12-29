@@ -1,10 +1,10 @@
-"""Reads and writes files in Google Cloud Storage. Used by the collecting job and the review tool.
+"""Reads and writes files in Google Cloud Storage. Used by collect.py and the review tool.
 
 Every write names the version it may replace, so nothing is overwritten by accident and every request is
 safe to send again. A version's number is called its generation; 0 means "there must be no file yet".
 
-Signing in: on Cloud Run it uses the service's own identity. Anywhere else it sends no credential, because a
-Claude session's network adds it on the way out. The standard HTTPS_PROXY and SSL_CERT_FILE settings apply.
+It holds no key and sends no credential: the Claude session's network adds that on the way out. The standard
+HTTPS_PROXY and SSL_CERT_FILE settings apply.
 STORAGE_ENDPOINT points it at a stand-in for tests.
 """
 import base64, hashlib, http.client, json, os, time, urllib.error, urllib.request
@@ -87,7 +87,7 @@ def _list(bucket, prefix, **query):
 def _write(bucket, name, md5, *request):
     """If a try landed but its answer got lost, the next one is refused because the file is there. That's a success."""
     try: return _file(json.loads(_call(*request)[0]))
-    except (Changed, NotAllowed) as e:
+    except Changed as e:
         if e.retried:
             try: now = _info(bucket, name)
             except NotFound: raise e
@@ -96,33 +96,17 @@ def _write(bucket, name, md5, *request):
 
 def _call(method, path, query, doing, data=None, kind=None):
     url = (os.environ.get('STORAGE_ENDPOINT') or 'https://storage.googleapis.com') + path + '?' + urlencode(query)
-    headers = {**_sign_in(), **({'Content-Type': kind} if kind else {})}
-    if method == 'POST' and data is None: data, headers['Content-Type'] = b'', 'application/json'  # or urllib calls it a form
-    return _send(urllib.request.build_opener(), url, headers, doing, method, data)
-
-def _send(opener, url, headers, doing, method='GET', data=None):
-    retried = False
+    headers = {'Content-Type': kind} if kind else {}
+    if method == 'POST' and data is None: data, headers = b'', {'Content-Type': 'application/json'}  # or urllib calls it a form
     for i in range(TRIES):
         if i: time.sleep(2 ** (i - 1))
-        try:
-            with opener.open(urllib.request.Request(url, data, headers, method=method), timeout=60) as r: return r.read(), r.headers
+        try:  # a new opener each time, so the proxy settings are read again
+            with urllib.request.build_opener().open(urllib.request.Request(url, data, headers, method=method), timeout=60) as r: return r.read(), r.headers
         except urllib.error.HTTPError as e:
             e.close(); why = f'{e.code} {e.reason}'
             if e.code not in (408, 429) and e.code < 500:
                 error = {401: NotAllowed, 403: NotAllowed, 404: NotFound, 412: Changed}.get(e.code, StorageError)(f"couldn't {doing}: {why}")
-                error.retried = retried
+                error.retried = i > 0
                 raise error from None
         except (OSError, http.client.HTTPException) as e: why = str(getattr(e, 'reason', e)) or type(e).__name__
-        retried = True
     raise StorageError(f"couldn't {doing} after {TRIES} tries: {why}")
-
-_token = {}
-
-def _sign_in():
-    if not (os.environ.get('CLOUD_RUN_JOB') or os.environ.get('K_SERVICE')): return {}
-    if _token.get('until', 0) < time.time():
-        host = os.environ.get('GCE_METADATA_HOST') or 'metadata.google.internal'
-        out = json.loads(_send(urllib.request.build_opener(urllib.request.ProxyHandler({})),  # never through a proxy
-                               f'http://{host}/computeMetadata/v1/instance/service-accounts/default/token', {'Metadata-Flavor': 'Google'}, 'sign in')[0])
-        _token.update(value=out['access_token'], until=time.time() + out['expires_in'] - 120)
-    return {'Authorization': 'Bearer ' + _token['value']}

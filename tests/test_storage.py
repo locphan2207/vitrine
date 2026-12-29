@@ -1,11 +1,11 @@
 """Checks storage.py against the stand-in. Run: python3 -m unittest discover tests"""
-import contextlib, io, os, pathlib, socket, sys, threading, unittest
+import os, pathlib, socket, sys, threading, unittest
 from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / 'tests')]
 import storage
-from fake_storage import TOKEN, FakeStorage
+from fake_storage import FakeStorage
 
 
 class StorageCase(unittest.TestCase):
@@ -13,10 +13,9 @@ class StorageCase(unittest.TestCase):
 
     def setUp(self):
         self.fake = self.enterContext(FakeStorage(self.page_size))
-        self.fake.add_bucket('live', collector='viewer', reviewer='user')
-        self.fake.add_bucket('waiting', collector='viewer creator', reviewer='viewer')
+        self.fake.add_bucket('live', website='viewer', reviewer='user')
+        self.fake.add_bucket('other', reviewer='user')
         self.enterContext(mock.patch.dict(os.environ))
-        for k in ('CLOUD_RUN_JOB', 'K_SERVICE', 'GCE_METADATA_HOST'): os.environ.pop(k, None)
         self.waits = []
         self.enterContext(mock.patch('storage.time.sleep', self.waits.append))
         self.be('reviewer')
@@ -36,7 +35,7 @@ class ReadAndList(StorageCase):
 
     def test_a_list_longer_than_one_page_is_complete(self):
         for i in range(8): self.fake.put('live', f'site/img/{i}.jpg', b'x' * i)
-        self.fake.put('live', 'held/items.json', b'[]')
+        self.fake.put('live', 'removed.json', b'[]')
         found = storage.list_files('live', 'site/')
         self.assertEqual([f.name for f in found], [f'site/img/{i}.jpg' for i in range(8)])
         self.assertEqual(found[5].size, 5)
@@ -49,9 +48,9 @@ class ReadAndList(StorageCase):
 
     def test_names_with_odd_letters_survive(self):
         name = 'site/img/a b+c&d#é%2F?.jpg'
-        self.fake.put('waiting', name, b'x')
-        self.assertEqual(storage.read('waiting', name)[0], b'x')
-        self.assertEqual(storage.copy('waiting', name, 'live', name).name, name)
+        self.fake.put('other', name, b'x')
+        self.assertEqual(storage.read('other', name)[0], b'x')
+        self.assertEqual(storage.copy('other', name, 'live', name).name, name)
 
 
 class Write(StorageCase):
@@ -77,15 +76,15 @@ class Write(StorageCase):
         self.assertEqual(self.fake.get('live', 'a'), b'theirs')
 
     def test_copy_between_buckets(self):
-        self.fake.put('waiting', 'run/img/a.jpg', b'photo', 'image/jpeg')
-        storage.copy('waiting', 'run/img/a.jpg', 'live', 'site/img/a.jpg')
+        self.fake.put('other', 'img/a.jpg', b'photo', 'image/jpeg')
+        storage.copy('other', 'img/a.jpg', 'live', 'site/img/a.jpg')
         self.assertEqual(self.fake.get('live', 'site/img/a.jpg'), b'photo')
 
     def test_copy_overwrites_only_the_version_it_is_told_to(self):
-        self.fake.put('waiting', 'a', b'new')
+        self.fake.put('other', 'a', b'new')
         g = self.fake.put('live', 'a', b'old')
-        with self.assertRaises(storage.Changed): storage.copy('waiting', 'a', 'live', 'a')
-        storage.copy('waiting', 'a', 'live', 'a', over=g)
+        with self.assertRaises(storage.Changed): storage.copy('other', 'a', 'live', 'a')
+        storage.copy('other', 'a', 'live', 'a', over=g)
         self.assertEqual(self.fake.get('live', 'a'), b'new')
 
     def test_delete_only_the_version_that_was_read(self):
@@ -122,15 +121,15 @@ class Undo(StorageCase):
 
 
 class Roles(StorageCase):
-    def test_the_collector_can_only_read_and_add_to_waiting(self):
-        g = self.fake.put('live', 'a', b'x'); w = self.fake.put('waiting', 'a', b'x')
-        self.be('collector')
-        storage.read('live', 'a'); storage.list_files('waiting'); storage.create('waiting', 'b', b'x')
-        for refused in (lambda: storage.create('live', 'b', b'x'), lambda: storage.replace('live', 'a', b'y', g),
-                        lambda: storage.replace('waiting', 'a', b'y', w), lambda: storage.delete('waiting', 'a', w),
-                        lambda: storage.copy('waiting', 'a', 'live', 'c'), lambda: storage.list_deleted('live')):
+    def test_someone_who_may_only_read_is_refused_everything_else(self):
+        g = self.fake.put('live', 'a', b'x')
+        before = self.fake.files('live')
+        self.be('website')
+        storage.read('live', 'a'); storage.list_files('live')
+        for refused in (lambda: storage.create('live', 'b', b'x'), lambda: storage.replace('live', 'a', b'y', g), lambda: storage.copy('live', 'a', 'live', 'c'),
+                        lambda: storage.delete('live', 'a', g), lambda: storage.list_deleted('live'), lambda: storage.restore('live', 'a', g)):
             with self.assertRaises(storage.NotAllowed): refused()
-        self.assertEqual((self.fake.names('live'), self.fake.names('waiting')), (['a'], ['a', 'b']))
+        self.assertEqual(self.fake.files('live'), before)
 
     def test_not_allowed_is_not_retried(self):
         self.be('stranger')
@@ -154,23 +153,16 @@ class Retry(StorageCase):
 
     def test_a_write_whose_answer_got_lost_still_counts(self):
         """The first try landed but the answer didn't arrive, so the second finds the file already there."""
-        w = self.fake.put('waiting', 'p', b'photo')
+        w = self.fake.put('other', 'p', b'photo')
         def lost(op): self.fake.fail(op, status=0, after=True)
         lost('create'); made = storage.create('live', 'a', b'one')
         lost('create'); new = storage.replace('live', 'a', b'two', made.generation)
         self.assertEqual(storage.read('live', 'a'), (b'two', new.generation))
-        lost('copy'); storage.copy('waiting', 'p', 'live', 'p')
+        lost('copy'); storage.copy('other', 'p', 'live', 'p')
         lost('delete'); storage.delete('live', 'a', new.generation)
         lost('restore'); storage.restore('live', 'a', made.generation)
         self.assertEqual((self.fake.get('live', 'a'), self.fake.get('live', 'p')), (b'one', b'photo'))
-        self.assertEqual(self.fake.live['waiting']['p']['generation'], str(w))
-
-    def test_the_same_when_google_says_not_allowed_because_the_file_exists(self):
-        self.be('collector')
-        self.fake.fail('create', status=503, after=True)
-        self.fake.fail('create', status=403)
-        storage.create('waiting', 'a', b'one')
-        self.assertEqual(self.fake.get('waiting', 'a'), b'one')
+        self.assertEqual(self.fake.live['other']['p']['generation'], str(w))
 
     def test_a_retry_does_not_claim_someone_elses_file(self):
         self.fake.fail('create', status=503)
@@ -178,22 +170,13 @@ class Retry(StorageCase):
         with self.assertRaises(storage.Changed): storage.create('live', 'a', b'mine')
 
 
-class SignIn(StorageCase):
-    def test_without_a_credential_it_still_sends_the_request(self):
+class Network(StorageCase):
+    def test_it_sends_no_credential_even_where_google_offers_one(self):
+        """The Claude session's network adds the real one."""
+        os.environ.update(K_SERVICE='x', CLOUD_RUN_JOB='x', GOOGLE_APPLICATION_CREDENTIALS='/x', GCE_METADATA_HOST='127.0.0.1:1')
         self.fake.put('live', 'a', b'x')
         storage.read('live', 'a')
         self.assertEqual(self.fake.auth, [None])
-
-    def test_on_cloud_run_it_uses_the_metadata_token_and_never_prints_it(self):
-        os.environ.update(CLOUD_RUN_JOB='collect', GCE_METADATA_HOST=self.fake.metadata_host)
-        self.fake.put('live', 'a', b'x')
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            storage.read('live', 'a')
-            self.fake.fail('read', status=403)
-            with self.assertRaises(storage.NotAllowed) as e: storage.read('live', 'a')
-        self.assertEqual(set(self.fake.auth), {f'Bearer {TOKEN}'})
-        self.assertNotIn(TOKEN, out.getvalue() + str(e.exception) + repr(e.exception))
 
     def test_goes_through_the_https_proxy(self):
         del os.environ['STORAGE_ENDPOINT']
