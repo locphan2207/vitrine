@@ -11,9 +11,9 @@
 #   REGION               Region for bucket, registry and Cloud Run (default: us-central1)
 #   SERVICE              Cloud Run service name (default: vitrine)
 #   ARTIFACT_REPO        Artifact Registry repository name (default: vitrine)
-#   GITHUB_OWNER         GitHub owner for Cloud Build fallback (default: locphan2207)
-#   GITHUB_REPO          GitHub repo for Cloud Build fallback (default: vitrine)
-#   GIT_SOURCE_REVISION  Git ref for Cloud Build fallback (default: main)
+#   GITHUB_OWNER         GitHub owner for Cloud Build initial image (default: locphan2207)
+#   GITHUB_REPO          GitHub repo for Cloud Build initial image (default: vitrine)
+#   GIT_SOURCE_REVISION  Git ref for Cloud Build initial image (default: main)
 #   REBUILD_INITIAL      Set to 1 to force rebuilding the :initial image (default: 0)
 
 set -euo pipefail
@@ -38,9 +38,6 @@ GITHUB_OWNER="${GITHUB_OWNER:-locphan2207}"
 GITHUB_REPO="${GITHUB_REPO:-vitrine}"
 GIT_SOURCE_REVISION="${GIT_SOURCE_REVISION:-main}"
 REBUILD_INITIAL="${REBUILD_INITIAL:-0}"
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 # Token-auth environments require --billing-project on project-scoped gcloud
 # commands (and X-Goog-User-Project on REST calls), but never on gcloud
@@ -178,7 +175,7 @@ if ! gcloud artifacts repositories describe "${ARTIFACT_REPO}" \
   ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
   --format="value(name)" \
   --quiet >/dev/null 2>&1; then
-  CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud artifacts repositories create "${ARTIFACT_REPO}" \
+  CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF retry_iam gcloud artifacts repositories create "${ARTIFACT_REPO}" \
     --location="${REGION}" \
     --repository-format=docker \
     --description="Vitrine website container images" \
@@ -297,24 +294,11 @@ if [[ -z "${EXISTING_IMAGE}" || "${REBUILD_INITIAL}" == "1" ]]; then
     --project="${PROJECT_ID}" \
     ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
     --quiet >/dev/null 2>&1; then
-    echo "==> Building initial container image..."
-    if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-      docker build --platform=linux/amd64 \
-        -f "${REPO_ROOT}/server/Dockerfile" \
-        -t "${INITIAL_IMAGE}" \
-        "${REPO_ROOT}"
-      DOCKER_CFG="${TMPDIR_WORK}/docker-config"
-      mkdir -p "${DOCKER_CFG}"
-      chmod 700 "${DOCKER_CFG}"
-      gcloud auth print-access-token --quiet | \
-        DOCKER_CONFIG="${DOCKER_CFG}" docker login \
-          -u oauth2accesstoken --password-stdin \
-          "https://${REGION}-docker.pkg.dev" >/dev/null
-      DOCKER_CONFIG="${DOCKER_CFG}" docker push "${INITIAL_IMAGE}"
-    else
-      # Clone directly from GitHub inside Cloud Build so no staging bucket or
-      # extra storage permissions on builder are needed.
-      cat >"${TMPDIR_WORK}/initial-build.yaml" <<'YAML'
+    echo "==> Building initial container image in Cloud Build..."
+    # Clone directly from GitHub inside Cloud Build using the builder SA so no
+    # local dockerd registry login, staging bucket, or extra storage permissions
+    # are needed.
+    cat >"${TMPDIR_WORK}/initial-build.yaml" <<'YAML'
 steps:
   - name: gcr.io/cloud-builders/docker
     args: ['build', '-f', 'server/Dockerfile', '-t', '${_IMAGE}', '.']
@@ -323,17 +307,16 @@ images:
 options:
   logging: CLOUD_LOGGING_ONLY
 YAML
-      CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud builds submit \
-        "https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}" \
-        --git-source-revision="${GIT_SOURCE_REVISION}" \
-        --region="${REGION}" \
-        --config="${TMPDIR_WORK}/initial-build.yaml" \
-        --service-account="projects/${PROJECT_ID}/serviceAccounts/${BUILDER_SA}" \
-        --substitutions="_IMAGE=${INITIAL_IMAGE}" \
-        --project="${PROJECT_ID}" \
-        ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
-        --quiet
-    fi
+    CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud builds submit \
+      "https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}" \
+      --git-source-revision="${GIT_SOURCE_REVISION}" \
+      --region="${REGION}" \
+      --config="${TMPDIR_WORK}/initial-build.yaml" \
+      --service-account="projects/${PROJECT_ID}/serviceAccounts/${BUILDER_SA}" \
+      --substitutions="_IMAGE=${INITIAL_IMAGE}" \
+      --project="${PROJECT_ID}" \
+      ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
+      --quiet
   fi
   DEPLOY_IMAGE="${INITIAL_IMAGE}"
 else

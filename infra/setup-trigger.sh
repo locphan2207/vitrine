@@ -39,6 +39,32 @@ if [[ -n "${CLOUDSDK_AUTH_ACCESS_TOKEN:-}${CLOUDSDK_AUTH_ACCESS_TOKEN_FILE:-}" ]
   BILLING_FLAG=("--billing-project=${PROJECT_ID}")
 fi
 
+retry_iam() {
+  local attempt=1
+  while true; do
+    if "$@"; then
+      return 0
+    fi
+    if [[ "${attempt}" -ge 5 ]]; then
+      return 1
+    fi
+    attempt=$((attempt + 1))
+    sleep 3
+  done
+}
+
+# 0. Cloud Build service agent Secret Manager role (required for 2nd-gen GitHub
+# connections to create and manage the OAuth token secret). Omit --billing-project
+# on gcloud projects commands.
+echo "==> Ensuring Cloud Build service agent Secret Manager role..."
+PROJECT_NUMBER="$(gcloud projects describe "${PROJECT_ID}" --format="value(projectNumber)" --quiet)"
+CLOUDBUILD_AGENT="service-${PROJECT_NUMBER}@gcp-sa-cloudbuild.iam.gserviceaccount.com"
+retry_iam gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+  --member="serviceAccount:${CLOUDBUILD_AGENT}" \
+  --role="roles/secretmanager.admin" \
+  --condition=None \
+  --quiet >/dev/null
+
 # 1. Cloud Build 2nd-gen GitHub connection
 echo "==> Checking Cloud Build GitHub connection..."
 if ! gcloud builds connections describe "${CONNECTION}" \
