@@ -39,6 +39,7 @@ for displaying a collection.
 | `content/` | The stories, `items.json`, and their photos, `img/`. Ignored by git, so a fresh copy of the repository doesn't have it |
 | `collect.py` | Reads the feeds in `sources.json`, adds new articles to `content/items.json`, saves a small and a large photo |
 | `tests/check.js` | Browser check of every page at desktop and phone size |
+| `docs/infrastructure.md` | The design for running Vitrine in Google Cloud. Not approved or built yet |
 | `design-options/`, `index-photo-wall.html` | Earlier designs, for reference only. Their preview pictures aren't in the repository |
 
 ```bash
@@ -55,6 +56,7 @@ node tests/check.js /tmp/shots      # needs Playwright, content/ and an existing
 
 - **Google Cloud Storage isn't set up yet.** Until it is, the copy is in the owner's private preview (see
   Known limits).
+- The design for that storage, and for hosting and collecting, is in `docs/infrastructure.md`.
 - To run anything locally, save the preview's `items.json` and `img/` into `content/`. Leave out
   `instagram.json` and the `ig-` pictures, which are the old videos.
 - `collect.py` and `tests/check.js` use `content/`. Set `CONTENT_DIR` to use another folder instead.

@@ -194,6 +194,7 @@ Scheduling needs the owner's go-ahead, and somewhere to run and save to. Neither
 
 - **Plan hosting and scheduled collection together**, so the proposal says where each one runs.
   Stories and photos belong in Google Cloud Storage. The plan for it isn't approved yet, and nothing is built.
+  The design is in `docs/infrastructure.md`.
 - Choosing a host is the owner's decision. Bring a short recommendation as an Artifact. The site is
   static, so it needs a host for the `site/` folder, with `items.json` and `img/` served from storage at the
   same address. No server or database.
