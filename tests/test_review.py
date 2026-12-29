@@ -34,6 +34,7 @@ class ReviewCase(unittest.TestCase):
         self.folder = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(mock.patch.dict(os.environ, LIVE_BUCKET='live', CONTENT_DIR=str(self.folder), STORAGE_ENDPOINT=self.fake.url('reviewer')))
         self.enterContext(mock.patch('storage.time.sleep'))
+        self.enterContext(mock.patch('ssl.SSLContext.load_default_certs'))  # slow, and the stand-in doesn't use HTTPS
         self.enterContext(mock.patch('storage._call', self.call))
         self.before, self.stop_after, self.calls = {}, None, 0
         self.empty()
@@ -250,6 +251,10 @@ class Remove(ReviewCase):
         self.ok('take-down', '--site', 'Design Milk', '--reason', 'it asked', '--yes')
         self.assertIn('take Design Milk out of sources.json', self.out.strip().splitlines()[-1])
         self.refused('take-down', '--site', 'design milk', '--reason', 'x', '--yes', says=['The Design Chaser', "'design milk'"])
+
+    def test_photos_someone_else_is_about_to_publish_stay(self):
+        self.show(story(A), story(B)); self.photos(story(C))
+        self.ok('take-down', A, '--reason', 'x', '--yes'); self.assertIn(small(C), self.fake.names('live'))
 
     def test_take_down_the_last_story_leaves_an_empty_list(self):
         self.show(story(A)); self.ok('take-down', A, '--reason', 'x', '--yes'); self.assertEqual(self.list(), [])

@@ -79,28 +79,43 @@ One bucket in Iowa (`us-central1`), the same region as Cloud Run, with
 |---|---|
 | `site/items.json`, `site/img/…` | The stories shown and their photos. The website mounts only `site/` |
 | `removed.json` | Stories turned down, retired for age or taken down, so they don't come back. Never served. A list of `{"id": "…", "date": "2026-12-29", "reason": "…"}` |
+| `old-lists/…` | A copy of each version of the two lists, text only. Never served. Google [can't open a deleted or overwritten file](https://docs.cloud.google.com/storage/docs/soft-delete) without putting it back, so `review.py` checks this copy before it restores a list. It deletes a copy once that version can't be restored any more |
 
-`collect.py` and the review tool reach the bucket through `storage.py`. It holds no key.
+`collect.py` and `review.py` reach the bucket through `storage.py`. It holds no key.
 
 ### Review
 
-Once a week, in a Claude session:
+Once a week, in a Claude session with `LIVE_BUCKET` set. `review.py` makes every change. Each command says what it
+would change, and does it only with `--yes`. If one stops halfway, run it again.
 
-1. Run `collect.py`.
+1. Run `python3 collect.py`.
 2. Look at every new photo. Turn down ads, off-topic posts and anything that doesn't look like a real photo.
-   Correct headlines, rooms and topics, and write a headline for each "[Write our own headline]".
+   In `new-stories/items.json`, correct headlines, rooms and topics, and write a headline for each "[Write our own headline]".
    - **Compare each photo with the ones in its article.** A site's main photo can be a mockup or an edited picture, as
-     3 of Addicted 2 Decorating's first 16 were. Use a real one from the same article instead.
+     3 of Addicted 2 Decorating's first 16 were. Use a real one from the same article instead,
+     and set the story's `w` and `h` to the size of the small copy.
    - Where the middle of a wide photo misses its subject, set the story's `focus`, from 0 (left edge) to 100 (right
      edge). Phones crop the photo there.
-3. Publish the good ones: photos first, then `items.json`, replaced
+3. Publish the good ones: `python3 review.py publish ID ID … --yes`. Photos go up first, then `items.json`, replaced
    [only if it hasn't changed since it was read](https://docs.cloud.google.com/storage/docs/request-preconditions).
-4. Note the ones turned down in `removed.json`.
-5. Remove stories over a year old: from `items.json` first, then their photos, and note them in `removed.json`.
-6. Tell the owner in a line or two what changed. That is news, not a question.
+   One bad story stops the whole batch, and each problem is named.
+4. Turn down the others, once for each reason: `python3 review.py turn-down ID … --reason "an ad" --yes`. This notes
+   them in `removed.json`.
+5. Remove stories over a year old: `python3 review.py retire --yes`. It notes them in `removed.json`, takes them off
+   `items.json`, then deletes their photos.
+6. Run `python3 review.py check`. It must say all is well.
+7. Tell the owner in a line or two what changed. That is news, not a question.
 
-Changes show on the website within about a minute. The review tool that makes them is
-[issue #9](https://github.com/locphan2207/vitrine/issues/9).
+Changes show on the website within about a minute.
+
+When something has to go or come back:
+
+- **A story or a whole site:** `python3 review.py take-down ID … --reason "…" --yes`, or `--site "Name"` instead of ids.
+  After a site, take it out of `sources.json` too.
+- **A deleted or overwritten file:** `python3 review.py restore site/items.json` lists its versions. Add
+  `--version N --yes` to bring one back. An old `items.json` brings its missing photos back too, and is refused if it
+  holds a story in `removed.json`.
+- **A story taken down by mistake:** restore `removed.json` first, then `site/items.json`.
 
 ### Code updates
 
