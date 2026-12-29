@@ -31,6 +31,7 @@ folder.
 - `site/`: the website, one page
 - `content/`: the stories and photos, on your computer only
 - `sources.json`: the feeds to read
+- `docs/sources.md`: why these sites, and which others were turned down
 - `tests/check.js`: opens every page in a browser and checks it, using the stories in `content/`
 - `AGENTS.md`: project rules
 - `.agents/skills/team-lead/`: how the lead session hands out and reviews work (`/team-lead`)

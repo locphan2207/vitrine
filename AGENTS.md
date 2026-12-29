@@ -39,6 +39,7 @@ for displaying a collection.
 | `content/` | The stories, `items.json`, and their photos, `img/`. Ignored by git, so a fresh copy of the repository doesn't have it |
 | `collect.py` | Reads the feeds in `sources.json`, adds new articles to `content/items.json`, saves a small and a large photo |
 | `tests/check.js` | Browser check of every page at desktop and phone size |
+| `docs/sources.md` | The sites we collect from, the ones to ask first, and the ones turned down, with why |
 | `docs/infrastructure.md` | The design for running Vitrine in Google Cloud. Not approved or built yet |
 | `design-options/`, `index-photo-wall.html` | Earlier designs, for reference only. Their preview pictures aren't in the repository |
 
@@ -49,6 +50,12 @@ node tests/check.js /tmp/shots      # needs Playwright, content/ and an existing
 
 - Rooms and topics for new articles are guessed from headlines and tags. The first 132 were corrected
   by looking at the photos, so check new ones.
+- `sources.json` holds the five sites the owner approved on 29 December 2026. Read `docs/sources.md` before
+  adding or looking for another. Stories from sites no longer collected are kept.
+- Stories from a site whose rules ask for permission first aren't shown on the public website until it says yes:
+  39 of the first 132 are shown and 93 wait.
+- Addicted 2 Decorating's rules forbid copying its text, so its new stories arrive titled
+  "[Write our own headline]". Open the article and write one at review; `tests/check.js` fails until then.
 - Nothing collects on its own. A person or a tool runs `collect.py`, and new stories are reviewed outside
   GitHub, never as a branch or a PR.
 
@@ -78,8 +85,11 @@ cd site && python3 -m http.server 8000
 
 ## Known limits
 
-- Some home sites refuse automated readers (Remodelaholic, Young House Love). They are left out.
+- Some home sites refuse automated readers. They are left out; `docs/sources.md` lists them.
+- The first 16 Addicted 2 Decorating stories still use the site's own headlines. They need ours before the
+  website goes public.
 - YouTube's rules don't allow automated reading of its channel feeds.
 - The owner's private preview is a claude.ai artifact titled "Vitrine" (find it with `list_artifacts`).
   It can't load outside pictures, so photos are uploaded with it, at most 256 files per call.
-- **Photo rights are not settled.** The photos and headlines belong to the sites they come from.
+- **Photo rights are not settled.** Finding no rule against reuse isn't a yes. The photos and headlines
+  belong to the sites they come from.

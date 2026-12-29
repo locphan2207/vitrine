@@ -179,8 +179,8 @@ Collection isn't scheduled yet; someone has to run it. For each round, one dev s
 
 1. copies the stories and photos from the owner's private preview into `content/`, which git ignores;
 2. runs `python3 collect.py`;
-3. reviews what's new by looking at it, corrects rooms and topics, and leaves
-   out ads and off-topic stories;
+3. reviews what's new by looking at it, corrects rooms and topics, leaves
+   out ads and off-topic stories, and writes a headline for any story marked "[Write our own headline]";
 4. puts the contact sheet on a private Artifact page and reports the link. No branch and no PR.
 
 Once you've reviewed it, the session adds the new stories to the private preview. That is their only
@@ -200,8 +200,8 @@ Scheduling needs the owner's go-ahead, and somewhere to run and save to. Neither
   at the same address. No database.
 - **Check photo rights before every public deploy.** The photos belong to other sites. Stories from a site
   whose rules ask for permission first aren't shown until that site says yes; they stay in storage the website
-  can't serve. This is the recommended default, and the owner hasn't confirmed it yet. If a site asks us to take
-  its stories down, do it straight away.
+  can't serve. The owner confirmed this on 29 December 2026; the sites are in `docs/sources.md`. If a site
+  asks us to take its stories down, do it straight away.
 - Also check the name "Vitrine" for a free web address and existing trademarks. Nobody has yet.
 - Once there is a host: deploy only from clean, up-to-date `main`, only the `site/` folder, by a dev
   session that then opens the live address on desktop and phone sizes and reports it. Never from a
