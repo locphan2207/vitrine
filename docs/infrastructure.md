@@ -253,7 +253,8 @@ Nothing below starts before the owner's OK.
 
 1. Write the website server, the job and the build file. Change `collect.py`. In `site/index.html`, hide a room
    with no stories everywhere: today its door is hidden, but the menu inside the other rooms still lists it and
-   its address stops with an error. Add the takedown contact. Change `tests/check.js`, which expects stories in
+   its address stops with an error. The six chosen door photos are all from held stories, so pick new ones
+   from the shown stories. Add the takedown contact. Change `tests/check.js`, which expects stories in
    every room. Test without touching Google.
 2. The owner pastes one prompt into Claude in Chrome. It makes a separate project for Vitrine in the owner's
    existing Google Cloud account and links it to the billing account already there. It sets up the buckets,
