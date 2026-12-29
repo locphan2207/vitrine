@@ -8,7 +8,7 @@ const CONTENT = path.resolve(ROOT, process.env.CONTENT_DIR || 'content');
 const TYPE = { '.html': 'text/html', '.json': 'application/json', '.jpg': 'image/jpeg' };
 const SIZES = [[1280, 800], [390, 844]];
 const bad = [];
-let items;
+let items, contactLink;
 try { items = JSON.parse(fs.readFileSync(path.join(CONTENT, 'items.json'))); } catch (e) { console.log(e.message); }
 if (!Array.isArray(items) || !items.length) {
   console.log(`FAILED\nNo stories to check: ${CONTENT} needs an items.json with stories, and an img folder with their photos. See "Stories and photos" in AGENTS.md.`);
@@ -51,13 +51,13 @@ async function checkStories(b, url, name, list, page) {
         const texts = q => [...document.querySelectorAll(q)].map(e => e.firstChild.textContent);
         return { stories: document.querySelectorAll('#app a[target]').length,
           broken: im.filter(i => !i.naturalWidth).length, sideways: document.documentElement.scrollWidth - innerWidth,
-          title: document.title, doors: texts('.d span'), menu: texts('nav[aria-label=Rooms] a'), contact: !!document.querySelector('footer a[href^="mailto:"]'),
+          title: document.title, doors: texts('.d span'), menu: texts('nav[aria-label=Rooms] a'), contact: [...document.querySelectorAll('footer a[href^="mailto:"]')].map(a => `${a.getAttribute('href')} ${a.textContent}`).join(),
           links: [...new Set([...document.querySelectorAll('#app a[target]')].map(a => a.getAttribute('href')))],
           cover: [...document.querySelectorAll('.cover img')].map(id), full: [...document.querySelectorAll('.stack img')].map(id) };
       });
       console.log(name, width, slug(n), hidden.includes(n) ? '(hidden, leads home)' : '', JSON.stringify({ stories: s.stories, broken: s.broken, sideways: s.sideways }));
       if (s.broken || s.sideways > 0 || !s.stories) fail(`${width} ${n} ${JSON.stringify({ stories: s.stories, broken: s.broken, sideways: s.sideways })}`);
-      if (!s.contact) fail(`${width} ${n} has no takedown contact`);
+      if (s.contact !== contactLink) fail(`${width} ${n} takedown link is "${s.contact}", expected "${contactLink}"`);
       if (open.includes(n)) {
         if (s.title !== `${n} | Vitrine`) fail(`${width} ${n} didn't open`);
         if (s.menu.join() !== open.join()) fail(`${width} ${n} menu lists ${s.menu}, expected ${open}`);
@@ -93,6 +93,7 @@ server.listen(0, async () => {
   try {
     const p = await b.newPage(); await p.goto(url + 'given/');
     const page = await p.evaluate(() => ({ rooms: Object.keys(ROOMS), picks: Object.values(ROOMS), min: MIN_STORIES, contact: CONTACT })); await p.close();
+    contactLink = `mailto:${page.contact.replace('+', '%2B')}?subject=Take%20down%20a%20story ${page.contact}`;
     const lists = { given: items }, count = n => items.filter(x => x.rooms.includes(n)).length;
     // Take the smallest open room to one story below the limit.
     const small = page.rooms.filter(n => count(n) >= page.min).sort((m, n) => count(m) - count(n))[0];

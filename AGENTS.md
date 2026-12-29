@@ -35,7 +35,7 @@ for displaying a collection.
 
 | Part | What it is |
 |---|---|
-| `site/index.html` | The whole website: page, styles and script in one file. No build step. It asks for `items.json` and `img/…` next to itself. Named values at the top of its script set the takedown contact (`CONTACT`, still a placeholder), the fewest stories a room needs (`MIN_STORIES`), each room's door photo (`ROOMS`) and which part of a photo phones show (`FOCUS`) |
+| `site/index.html` | The whole website: page, styles and script in one file. No build step. It asks for `items.json` and `img/…` next to itself. Named values at the top of its script set the takedown contact (`CONTACT`), the fewest stories a room needs (`MIN_STORIES`), each room's door photo (`ROOMS`) and which part of a photo phones show (`FOCUS`) |
 | `content/` | The stories, `items.json`, and their photos, `img/`. Ignored by git, so a fresh copy of the repository doesn't have it |
 | `collect.py` | Reads the feeds in `sources.json`, adds new articles to `content/items.json`, saves a small and a large photo |
 | `tests/check.js` | Browser check of every page at desktop and phone size, and of a room with too few stories, no stories and failed loading |

@@ -44,8 +44,8 @@ footer{padding:26px 4vw 40px;border-top:1px solid var(--ink);color:#555}footer a
 <script>
 const app=document.getElementById('app'),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const KINDS=['All','Makeovers','DIY','Home tours','Decorating','Products'];
-// Where sites write to have a story taken down. PLACEHOLDER: put the real address here.
-const CONTACT='takedown-placeholder@example.com';
+// Where sites write to have a story taken down.
+const CONTACT='locphan2207+vitrine@gmail.com';
 // A room with fewer stories than this is hidden everywhere. Its stories stay on the home page.
 const MIN_STORIES=3;
 // Each room's door photo. If that story is ever removed, the room's newest one with a large photo takes its place.
@@ -78,7 +78,7 @@ function arrange(){
 }
 // Avoid runs of the same source.
 const mix=a=>{a=[...a];const o=[];while(a.length){const p=o.at(-1)?.source,i=a.slice(0,14).findIndex(x=>x.source!==p);o.push(a.splice(Math.max(i,0),1)[0])}return o};
-const wide=x=>x.b&&x.w>x.h,foot='<footer>Headlines and photos belong to the people who made them. Every story links to the original. If one is yours and you’d like it taken down, write to <a href="mailto:'+CONTACT+'">'+CONTACT+'</a>.</footer>';
+const wide=x=>x.b&&x.w>x.h,foot='<footer>Headlines and photos belong to the people who made them. Every story links to the original. If one is yours and you’d like it taken down, write to <a href="mailto:'+CONTACT.replace('+','%2B')+'?subject=Take%20down%20a%20story">'+CONTACT+'</a>.</footer>';
 const cover=()=>all.find(wide)||all[0];
 function stories(){
  const c=cover(),L=all.filter(x=>x!==c&&(topic==='All'||x.kind===topic)),S=L.slice(0,shown);let h='';

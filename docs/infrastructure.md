@@ -260,8 +260,7 @@ Nothing below starts before the owner's OK.
 
 1. Write the website server, the job and the build file. Change `collect.py`. The page is
    ready: rooms with fewer than 3 stories are hidden everywhere, and the door photos come from shown stories.
-   Replace the placeholder takedown contact, `CONTACT` in `site/index.html`, with the real one. Test without
-   touching Google.
+   Test without touching Google.
 2. The owner pastes one prompt into Claude in Chrome. It makes a separate project for Vitrine in the owner's
    existing Google Cloud account and links it to the billing account already there. It sets up the buckets,
    identities, timer, alerts and spend stop, connects GitHub, saves the reviewer's key and tests it all. It
