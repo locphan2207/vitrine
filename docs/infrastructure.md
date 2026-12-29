@@ -135,9 +135,13 @@ When something has to change, go or come back:
 ### Spend stop
 
 - A [$5 monthly spend cap](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps) on Cloud Run, in
-  this project only, pauses the website until next month, or until the owner lifts it.
+  this project only, pauses the website until next month, or until the owner lifts it. It can be created through the
+  [Cloud Billing Budget API](https://docs.cloud.google.com/billing/docs/how-to/budget-api-spend-cap).
 - **It isn't instant and it isn't a promise of $5.** Google bills whatever is used before it takes effect, and it
   doesn't cover Cloud Storage. A paused website stops opening photos, though.
+- Cloud Run's [cost-optimization guide](https://docs.cloud.google.com/run/docs/tips/services-cost-optimization) states
+  that standard Cloud Run egress is covered by the spend cap (VPC connector VMs are billed under Compute Engine and
+  aren't covered, which Vitrine doesn't use).
 - A budget alert for the project emails the owner at $1. It only warns.
 - The website runs [at most two copies at once](https://docs.cloud.google.com/run/docs/configuring/max-instances).
   Google can briefly go over that. Raise it if real visitors have to wait.
@@ -209,10 +213,11 @@ them, a quiet month would still cost under $1.
 - **Bots count as visits,** and some ignore `robots.txt`. One that downloads all 170 photos (18 MB*) every day adds
   about 0.5 GB a month, or $0.06.
 - **The limit on running copies holds down computer time, not data.**
-- **When the $5 cap would act** depends on whether it counts data, which isn't confirmed. It uses list prices before
-  free amounts: $0.00016 a visit for running and $0.0006 a visit for data.
-  - If it counts data: at about 6,600 visits, with a real bill of about $5.
-  - If it doesn't: at about 31,000 visits, with a real bill of about $23.
+- **When the $5 cap would act:** Cloud Run's docs state standard Cloud Run egress is covered (VPC connector VMs aren't,
+  which Vitrine doesn't use). The cap uses list prices before free amounts: $0.00016 a visit for running and $0.0006 a
+  visit for data.
+  - With data counted: at about 6,600 visits, with a real bill of about $5.
+  - If data weren't counted: at about 31,000 visits, with a real bill of about $23.
 - A month of 50,000 visits needs a higher cap, or the website pauses partway.
 
 ## Moving today's stories in
@@ -288,5 +293,6 @@ gives:
   allow its own photos with a credit and link, but not altered without written approval. We resize photos, and the
   page crops some. Ask, and take them down if the answer is no.
 - That the existing billing account is a paid one, not a trial, with a card on file. It very likely is.
-- Whether the spend cap counts data sent to visitors, the biggest public cost.
+- Whether the spend cap counts data sent to visitors in practice (Cloud Run's docs state standard Cloud Run egress is
+  covered and only VPC connector VMs are excluded, which Vitrine doesn't use).
 - How many storage requests each photo takes. Three is assumed, with nothing reused.
