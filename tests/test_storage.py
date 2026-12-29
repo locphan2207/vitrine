@@ -171,17 +171,20 @@ class Retry(StorageCase):
 
 
 class Network(StorageCase):
-    def test_it_sends_no_credential_even_where_google_offers_one(self):
-        """The Claude session's network adds the real one."""
-        os.environ.update(K_SERVICE='x', CLOUD_RUN_JOB='x', GOOGLE_APPLICATION_CREDENTIALS='/x', GCE_METADATA_HOST='127.0.0.1:1')
+    def test_it_sends_no_credential_to_local_standin(self):
+        """With STORAGE_ENDPOINT set, tests stay offline and never invoke gcloud or send credentials."""
+        os.environ.update(K_SERVICE='x', CLOUD_RUN_JOB='x', GOOGLE_APPLICATION_CREDENTIALS='/x', GCE_METADATA_HOST='127.0.0.1:1', PROJECT_ID='demo-proj')
         self.fake.put('live', 'a', b'x')
-        storage.read('live', 'a')
+        with mock.patch('storage.subprocess.check_output') as gcloud:
+            storage.read('live', 'a')
         self.assertEqual(self.fake.auth, [None])
+        gcloud.assert_not_called()
 
     def test_goes_through_the_https_proxy(self):
         del os.environ['STORAGE_ENDPOINT']
         for k in list(os.environ):
             if k.lower() in ('no_proxy', 'https_proxy'): del os.environ[k]
+        os.environ['STORAGE_ACCESS_TOKEN'] = 'test-token'
         asked = []
         with socket.create_server(('127.0.0.1', 0)) as s:
             def proxy():
@@ -193,6 +196,123 @@ class Network(StorageCase):
             with self.assertRaises(storage.StorageError): storage.read('live', 'a')
             t.join(5)
         self.assertEqual(set(asked), {b'CONNECT storage.googleapis.com:443 HTTP/1.1'})
+
+
+class Auth(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(mock.patch.dict(os.environ, clear=True))
+        storage._TOKEN_CACHE = None
+
+    def tearDown(self):
+        storage._TOKEN_CACHE = None
+
+    def fake_response(self, body, headers=None):
+        resp = mock.MagicMock()
+        resp.read.return_value = body
+        resp.headers = headers or {}
+        resp.__enter__.return_value = resp
+        resp.__exit__.return_value = False
+        return resp
+
+    def test_impersonates_reviewer_from_project_id_and_caches_token(self):
+        os.environ['PROJECT_ID'] = 'example-proj'
+        calls = []
+
+        class FakeOpener:
+            def open(self, req, timeout=None):
+                calls.append((req.full_url, req.get_method(), dict(req.header_items()), req.data))
+                if 'iamcredentials.googleapis.com' in req.full_url:
+                    return auth.fake_response(b'{"accessToken":"impersonated-tok","expireTime":"2099-01-01T00:00:00Z"}')
+                return auth.fake_response(b'hello', {'x-goog-generation': '42'})
+
+        auth = self
+        with mock.patch('storage.subprocess.check_output', return_value='caller-tok\n') as gcloud, \
+             mock.patch('storage.urllib.request.build_opener', return_value=FakeOpener()):
+            self.assertEqual(storage.read('live', 'a'), (b'hello', 42))
+            self.assertEqual(storage.read('live', 'b'), (b'hello', 42))
+
+        self.assertEqual(gcloud.call_count, 1)
+        self.assertEqual(gcloud.call_args.args[0], ['gcloud', 'auth', 'print-access-token', '--quiet'])
+        # 1 IAM call + 2 GCS calls (token was cached for the second GCS call)
+        self.assertEqual(len(calls), 3)
+        iam_url, iam_method, iam_headers, iam_body = calls[0]
+        self.assertEqual(iam_method, 'POST')
+        self.assertEqual(
+            iam_url,
+            'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/reviewer%40example-proj.iam.gserviceaccount.com:generateAccessToken',
+        )
+        self.assertEqual(iam_headers['Authorization'], 'Bearer caller-tok')
+        self.assertEqual(iam_headers['X-goog-user-project'], 'example-proj')
+        self.assertIn(b'devstorage.read_write', iam_body)
+        self.assertIn(b'"900s"', iam_body)
+        self.assertEqual(calls[1][2]['Authorization'], 'Bearer impersonated-tok')
+        self.assertEqual(calls[2][2]['Authorization'], 'Bearer impersonated-tok')
+
+    def test_derives_user_project_from_reviewer_sa_and_refreshes_before_expiry(self):
+        os.environ['REVIEWER_SA'] = 'reviewer@derived-proj.iam.gserviceaccount.com'
+        iam_headers_seen = []
+        tokens = iter(['tok-1', 'tok-2'])
+        now = [1000.0]
+
+        class FakeOpener:
+            def open(self, req, timeout=None):
+                headers = dict(req.header_items())
+                if 'iamcredentials.googleapis.com' in req.full_url:
+                    iam_headers_seen.append(headers)
+                    tok = next(tokens)
+                    return auth.fake_response(
+                        f'{{"accessToken":"{tok}","expireTime":"1970-01-01T00:18:20Z"}}'.encode()
+                    )
+                return auth.fake_response(headers['Authorization'].encode(), {'x-goog-generation': '7'})
+
+        auth = self
+        with mock.patch('storage.time.time', side_effect=lambda: now[0]), \
+             mock.patch('storage.subprocess.check_output', return_value='caller-tok\n') as gcloud, \
+             mock.patch('storage.urllib.request.build_opener', return_value=FakeOpener()):
+            # expireTime is t=1100s; at t=1000s we are >60s away so tok-1 is minted and cached.
+            self.assertEqual(storage.read('live', 'a')[0], b'Bearer tok-1')
+            now[0] = 1030.0
+            self.assertEqual(storage.read('live', 'a')[0], b'Bearer tok-1')
+            # At t=1045s we are within 60s of expiry (1100s), so a fresh token is minted.
+            now[0] = 1045.0
+            self.assertEqual(storage.read('live', 'a')[0], b'Bearer tok-2')
+
+        self.assertEqual(gcloud.call_count, 2)
+        self.assertEqual([h['X-goog-user-project'] for h in iam_headers_seen], ['derived-proj', 'derived-proj'])
+
+    def test_falls_back_to_gcloud_when_no_sa_or_project_set(self):
+        seen_auth = []
+
+        class FakeOpener:
+            def open(self, req, timeout=None):
+                seen_auth.append(dict(req.header_items()).get('Authorization'))
+                return auth.fake_response(b'ok', {'x-goog-generation': '1'})
+
+        auth = self
+        with mock.patch('storage.subprocess.check_output', return_value='direct-tok\n') as gcloud, \
+             mock.patch('storage.urllib.request.build_opener', return_value=FakeOpener()):
+            storage.read('live', 'a')
+            storage.read('live', 'b')
+
+        self.assertEqual(gcloud.call_count, 1)
+        self.assertEqual(seen_auth, ['Bearer direct-tok', 'Bearer direct-tok'])
+
+    def test_uses_explicit_storage_access_token_without_gcloud(self):
+        os.environ['STORAGE_ACCESS_TOKEN'] = 'explicit-tok'
+        seen_auth = []
+
+        class FakeOpener:
+            def open(self, req, timeout=None):
+                seen_auth.append(dict(req.header_items()).get('Authorization'))
+                return auth.fake_response(b'ok', {'x-goog-generation': '1'})
+
+        auth = self
+        with mock.patch('storage.subprocess.check_output') as gcloud, \
+             mock.patch('storage.urllib.request.build_opener', return_value=FakeOpener()):
+            storage.read('live', 'a')
+
+        gcloud.assert_not_called()
+        self.assertEqual(seen_auth, ['Bearer explicit-tok'])
 
 
 if __name__ == '__main__': unittest.main()

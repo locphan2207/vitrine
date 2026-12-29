@@ -5,14 +5,14 @@ a $5 monthly cap on Cloud Run and a $1 warning email. Nothing exists in Google C
 
 Vitrine is a public website: anyone with the address can read it. Everything runs in its own project in the
 owner's existing Google Cloud account. GitHub holds the code only. Google Cloud Storage holds only the stories the
-website shows. A Claude session finds, reviews and publishes new ones once a week; the owner isn't asked to approve
+website shows. A weekly review session finds, reviews and publishes new ones once a week; the owner isn't asked to approve
 them. Prices and limits were read on Google's own pages on the design date; read them again before building.
 
 ## The parts
 
 ```mermaid
 flowchart TD
-  F["Magazine and blog feeds"] --> C["Weekly Claude session: collects, looks, publishes"]
+  F["Magazine and blog feeds"] --> C["Weekly review session: collects, looks, publishes"]
   C -->|"good stories, and removals"| L["Bucket: site folder"]
   L -->|"what to skip"| C
   L --> S["Public website"]
@@ -81,11 +81,13 @@ One bucket in Iowa (`us-central1`), the same region as Cloud Run, with
 | `removed.json` | Stories turned down, retired for age or taken down, so they don't come back. Never served. A list of `{"id": "…", "date": "2026-12-29", "reason": "…"}` |
 | `old-lists/…` | A copy of each version of the two lists, text only. Never served. Google [can't open a deleted or overwritten file](https://docs.cloud.google.com/storage/docs/soft-delete) without putting it back, so `review.py` checks this copy before it restores a list. It deletes a copy once that version can't be restored any more |
 
-`collect.py` and `review.py` reach the bucket through `storage.py`. It holds no key.
+`collect.py` and `review.py` reach the bucket through `storage.py`, using keyless short-lived `reviewer`
+impersonation via Google Cloud. No static key is stored anywhere.
 
 ### Review
 
-Once a week, in a Claude session with `LIVE_BUCKET` set. `review.py` makes every change. Each command says what it
+Once a week, in a review session with `LIVE_BUCKET` and `PROJECT_ID` (or `REVIEWER_SA`) set and Google Cloud
+connected. `review.py` makes every change. Each command says what it
 would change, and does it only with `--yes`. If one stops halfway, run it again.
 
 1. Run `python3 collect.py`.
@@ -162,12 +164,13 @@ Names are placeholders. Give each identity only these roles, on the bucket or se
 
 Visitors need no identity. They reach the website, never the bucket.
 
-**One key is needed: the reviewer's.** It is a service-account key, saved as a network secret in Claude's settings.
-The session's network adds it to each request, so no session or script holds it.
+**No static service-account keys are used anywhere.** The owner's Google account gets `roles/iam.serviceAccountTokenCreator`
+on `reviewer` only, and `storage.py` mints a short-lived OAuth access token (15 minutes) via Google's IAM Credentials
+API (`iamcredentials.googleapis.com`) using the active Google Cloud session.
 
-- It can't change bucket settings, so it can't shorten the 90-day undo.
-- Every session that uses those settings can use it, and it doesn't expire by itself.
-- If it leaks: cancel it, then restore the files.
+- `reviewer` can't change bucket settings, so it can't shorten the 90-day undo.
+- Tokens expire automatically and are never stored in files, environment secrets, or external settings.
+- To revoke access: remove the `roles/iam.serviceAccountTokenCreator` binding on `reviewer`, then restore any affected files.
 
 ## Costs a month
 
@@ -240,9 +243,10 @@ The steps are the issues in the "Vitrine live" milestone, in the order [issue #1
 gives:
 
 1. Build the page, the web server, the collector and the review tool. Test without touching Google.
-2. Set up Google Cloud. The owner does this themselves in Antigravity: the project, bucket, identities, cap and
-   warning. It touches no other project. Code updates then run via controlled deploys (`infra/deploy.sh`) from clean
-   `main`. The reviewer's key is then saved in Claude's settings, never in a chat, a file in this repository or a log.
+2. Set up Google Cloud via `infra/setup.sh`: the project, bucket, identities (including keyless `reviewer`
+   impersonation via `roles/iam.serviceAccountTokenCreator`), cap and warning. It touches no other project and creates
+   zero static keys. Code updates then run via controlled deploys (`infra/deploy.sh`) from clean `main`, and
+   `infra/check.sh` verifies everything including keyless `reviewer` storage permissions.
 3. Prepare the 103 stories, and open the website after the owner's yes.
 4. Check, without signing in to anything:
    - the page, `items.json` and a shown photo open;
@@ -260,8 +264,8 @@ gives:
   the photos.
 - **Nothing warns us if a weekly session doesn't run.** A few missed weeks lose no stories: on
   29 December 2026 every feed reached back 10 weeks or more.
-- **Nobody but Claude checks new stories before they show.** A mistake is public until someone notices and has it
-  taken down.
+- **Nobody but the weekly review session checks new stories before they show.** A mistake is public until someone
+  notices and has it taken down.
 - **Undo lasts 90 days** and doesn't cover losing the whole Google account or project.
 
 ## Options rejected
@@ -287,12 +291,7 @@ gives:
 
 ## Not confirmed
 
-- **The reviewer's key still has to be saved in Claude's settings, and nobody has tested that the session's network
-  then adds it to `storage.py`'s requests.**
-- Whether the owner's Claude settings offer the type "GCP access token (with Service Account Key)".
-  [Claude's documentation](https://claude.com/docs/claude-tag/admins/add-connections) lists it, but
-  [some account roles get a shorter form](https://code.claude.com/docs/en/cloud-environments#add-network-secrets).
-- Whether a scheduled Claude session can use the key and finish a review by itself.
+- Whether a scheduled weekly review session can run end-to-end without manual intervention.
 - The rules of Dezeen and Apartment Therapy were seen only in search results, because both refuse automated readers.
 - **Addicted 2 Decorating's stories may need a yes too.** [Its rules](https://www.addicted2decorating.com/terms-conditions)
   allow its own photos with a credit and link, but not altered without written approval. We resize photos, and the

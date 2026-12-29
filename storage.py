@@ -3,15 +3,22 @@
 Every write names the version it may replace, so nothing is overwritten by accident and every request is
 safe to send again. A version's number is called its generation; 0 means "there must be no file yet".
 
-It holds no key and sends no credential: the Claude session's network adds that on the way out. The standard
-HTTPS_PROXY and SSL_CERT_FILE settings apply.
-STORAGE_ENDPOINT points it at a stand-in for tests.
+It holds no static key. Against real Google Cloud Storage (when STORAGE_ENDPOINT is unset), it obtains a
+short-lived OAuth Bearer token through keyless Google Cloud service-account impersonation via the IAM
+Credentials API using the active gcloud session (target: REVIEWER_SA, or reviewer@$PROJECT_ID.iam.gserviceaccount.com
+when PROJECT_ID is set), falling back to gcloud's own access token or STORAGE_ACCESS_TOKEN if explicitly set.
+The standard HTTPS_PROXY and SSL_CERT_FILE settings apply.
+STORAGE_ENDPOINT points it at a stand-in for tests without touching gcloud or Google.
 """
-import base64, hashlib, http.client, json, os, time, urllib.error, urllib.request
+import base64, datetime, hashlib, http.client, json, os, subprocess, threading, time, urllib.error, urllib.request
 from typing import NamedTuple
 from urllib.parse import quote, urlencode
 
 TRIES = 4
+TOKEN_LIFETIME = 900
+TOKEN_SCOPE = 'https://www.googleapis.com/auth/devstorage.read_write'
+_TOKEN_CACHE = None  # (cache_key, token, expires_at)
+_TOKEN_LOCK = threading.Lock()
 
 
 class StorageError(Exception):
@@ -94,10 +101,61 @@ def _write(bucket, name, md5, *request):
             if now.md5 and now.md5 == md5(): return now
         raise
 
+def _project_from_sa(sa):
+    _, _, domain = sa.partition('@')
+    suffix = '.iam.gserviceaccount.com'
+    return domain[:-len(suffix)] if domain.endswith(suffix) else ''
+
+def _gcloud_token():
+    try: token = subprocess.check_output(['gcloud', 'auth', 'print-access-token', '--quiet'], text=True).strip()
+    except (OSError, subprocess.SubprocessError) as e:
+        raise StorageError(f"couldn't get gcloud access token: {e}") from None
+    if not token: raise StorageError("couldn't get gcloud access token: empty response")
+    return token
+
+def _impersonate(sa, project):
+    base = _gcloud_token()
+    url = f'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{quote(sa, safe="")}:generateAccessToken'
+    body = json.dumps({'scope': [TOKEN_SCOPE], 'lifetime': f'{TOKEN_LIFETIME}s'}).encode()
+    headers = {'Authorization': f'Bearer {base}', 'Content-Type': 'application/json'}
+    if project: headers['X-Goog-User-Project'] = project
+    req = urllib.request.Request(url, body, headers, method='POST')
+    try:
+        with urllib.request.build_opener().open(req, timeout=30) as r: out = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        e.close()
+        err = NotAllowed if e.code in (401, 403) else StorageError
+        raise err(f"couldn't impersonate {sa}: {e.code} {e.reason}") from None
+    except (OSError, http.client.HTTPException, ValueError) as e:
+        raise StorageError(f"couldn't impersonate {sa}: {getattr(e, 'reason', e) or type(e).__name__}") from None
+    token = out.get('accessToken')
+    if not token: raise StorageError(f"couldn't impersonate {sa}: missing accessToken")
+    expires = time.time() + TOKEN_LIFETIME
+    if out.get('expireTime'):
+        try: expires = datetime.datetime.fromisoformat(out['expireTime'].replace('Z', '+00:00')).timestamp()
+        except ValueError: pass
+    return token, expires
+
+def _access_token():
+    global _TOKEN_CACHE
+    explicit = os.environ.get('STORAGE_ACCESS_TOKEN', '').strip()
+    if explicit: return explicit
+    project = os.environ.get('PROJECT_ID', '').strip()
+    sa = os.environ.get('REVIEWER_SA', '').strip() or (f'reviewer@{project}.iam.gserviceaccount.com' if project else '')
+    if sa and not project: project = _project_from_sa(sa)
+    key, now = (sa, project), time.time()
+    with _TOKEN_LOCK:
+        if _TOKEN_CACHE and _TOKEN_CACHE[0] == key and now < _TOKEN_CACHE[2] - 60: return _TOKEN_CACHE[1]
+        token, expires = _impersonate(sa, project) if sa else (_gcloud_token(), now + 300)
+        _TOKEN_CACHE = (key, token, expires)
+        return token
+
 def _call(method, path, query, doing, data=None, kind=None):
-    url = (os.environ.get('STORAGE_ENDPOINT') or 'https://storage.googleapis.com') + path + '?' + urlencode(query)
+    endpoint = os.environ.get('STORAGE_ENDPOINT')
+    url = (endpoint or 'https://storage.googleapis.com') + path + '?' + urlencode(query)
     headers = {'Content-Type': kind} if kind else {}
     if method == 'POST' and data is None: data, headers = b'', {'Content-Type': 'application/json'}  # or urllib calls it a form
+    if not endpoint: headers['Authorization'] = f'Bearer {_access_token()}'
     for i in range(TRIES):
         if i: time.sleep(2 ** (i - 1))
         try:  # a new opener each time, so the proxy settings are read again
