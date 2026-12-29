@@ -1,10 +1,11 @@
 # Vitrine infrastructure
 
-**Status:** Designed 29 December 2026. Not approved for building; nothing exists in Google Cloud yet.
+**Status:** Designed 29 December 2026, revised the same day to have no login. Not approved for building;
+nothing exists in Google Cloud yet.
 
-Everything runs in the owner's Google Cloud, privately at first. GitHub holds the code only. Stories and
-photos live in Google Cloud Storage. Prices and limits were read on Google's own pages on the design date;
-read them again before building.
+Vitrine is a public website: anyone with the address can read it. Everything runs in its own project in the
+owner's existing Google Cloud account. GitHub holds the code only. Stories and photos live in Google Cloud
+Storage. Prices and limits were read on Google's own pages on the design date; read them again before building.
 
 ## The parts
 
@@ -13,8 +14,10 @@ flowchart TD
   F["Magazine and blog feeds"] --> J["Collecting job, daily"]
   J --> W["Waiting bucket"]
   W --> R["Weekly review, owner says OK"]
-  R --> L["Live bucket"]
-  L --> S["Website, behind a login"]
+  R --> L["Live bucket: site folder"]
+  R --> H["Live bucket: held folder"]
+  H -->|"The site says yes"| L
+  L --> S["Public website"]
   G["Code on GitHub main"] --> B["Cloud Build"]
   B --> S
   B --> J
@@ -23,12 +26,46 @@ flowchart TD
 ### Website
 
 - One Cloud Run service holds `site/index.html` and a small web server.
-- The live bucket is [mounted read-only](https://docs.cloud.google.com/run/docs/configuring/services/cloud-storage-volume-mounts),
+- The live bucket's `site/` folder is [mounted read-only](https://docs.cloud.google.com/run/docs/configuring/services/cloud-storage-volume-mounts),
   so `items.json` and `img/…` are served at the same address as the page, as it expects.
-- [Identity-Aware Proxy](https://docs.cloud.google.com/run/docs/securing/identity-aware-proxy-cloud-run),
-  turned on directly on the service, asks for a Google login. It covers the page, stories and photos.
-  Guests use their own Google account once added.
-- Going public later means turning the login off. The host and address stay the same.
+- Anyone may visit. Cloud Run's own access check is [turned off for this service](https://docs.cloud.google.com/run/docs/authenticating/public),
+  which is Google's recommended way to make one public. Both buckets stay non-public.
+- The server answers only for the page, `items.json`, `img/…` and `robots.txt`. Anything else gets "not found".
+- Browsers keep photos for a day, so a repeat visit doesn't download them again. They check `items.json` every
+  time, so a story we take down leaves the page at once. A copy already in someone's browser can last that day.
+- `robots.txt` asks search engines and other bots to leave the photos alone. Well-behaved ones will.
+- The page's footer gives sites a way to ask us to take their stories down.
+- A room with no stories is hidden until it has some.
+
+### Which stories are shown
+
+**The rule: stories from a site whose rules ask for permission first aren't shown until that site says yes.**
+This is the recommended default. The owner has seen it but hasn't confirmed it.
+
+| Site | Articles | Photos | Today |
+|---|---|---|---|
+| Design Milk | 23 | 39 | Shown |
+| Addicted 2 Decorating | 16 | 18 | Shown |
+| Remodelista | 52 | 82 | Held |
+| Dezeen | 33 | 62 | Held |
+| Apartment Therapy | 8 | 12 | Held |
+
+- **Shown: 39 articles. Held: 93.** That leaves Dining room 16, Living room 10, Outdoor 5, Kitchen 3, Bathroom 2
+  and Bedroom 0, so Bedroom is hidden today. Some articles are in two rooms and some in none.
+- **Held** means kept in `held/` in the live bucket, which the website can't serve. Its `items.json` and `img/`
+  have the same form as the ones in `site/`.
+- `held/sites.json` records each site's status: shown or held, why, and the date. Permission emails stay with
+  the owner, never on GitHub.
+- A new source starts as held until someone has read its rules. Finding no rule isn't a yes, only a lower risk.
+
+**When a site says yes:** note it in `sites.json`, copy its photos from `held/img/` to `site/img/`, add its stories
+to `site/items.json`, then remove them from `held/`. If the yes covers only some stories, move only those.
+
+**When a site asks us to take its stories down, or changes its rules:** mark it held first. Copy its stories
+and photos to `held/`, take them out of `site/items.json`, then delete the photos from `site/img/`. The website
+stops serving them within about a minute. If the site wants our copies gone too, delete them from `held/` and
+waiting, and add their IDs to `rejected.json` so they aren't collected again. Google still keeps the deleted
+files, not public, for the 90 days under "Undo".
 
 ### Collecting job
 
@@ -46,18 +83,22 @@ Two buckets in Iowa (`us-central1`), the same region as Cloud Run. Both have
 
 | Bucket | Holds |
 |---|---|
-| Live | `site/items.json` and `site/img/` (the only folder the website mounts), and `rejected.json`, the IDs of stories turned down |
+| Live | `site/`: the stories shown, and the only folder the website mounts. `held/`: stories waiting for a yes, and `sites.json`. `rejected.json`: the IDs of stories turned down |
 | Waiting | One folder per collecting run, deleted after 90 days by a lifecycle rule |
 
 ### Review
 
 Once a week, in a Claude session:
 
-1. Read the finished waiting folders. Leave out IDs already in the live list or in `rejected.json`.
-2. Check photos, headlines, rooms and topics, and show the owner the picks in the chat.
-3. After the owner's OK, copy the photos to the live bucket first.
-4. Then replace the live `items.json`, [only if it hasn't changed since it was read](https://docs.cloud.google.com/storage/docs/request-preconditions).
+1. Read the finished waiting folders. Leave out IDs already in `site/items.json`, `held/items.json` or
+   `rejected.json`.
+2. Check photos, headlines, rooms and topics, and show the owner the picks in the chat, marked "shown" or
+   "held" by their site's status in `held/sites.json`.
+3. After the owner's OK, copy the photos first: to `site/img/` for shown sites, to `held/img/` for held ones.
+4. Then replace the matching `items.json`, [only if it hasn't changed since it was read](https://docs.cloud.google.com/storage/docs/request-preconditions).
    Update `rejected.json` the same way.
+5. Act on any answers from sites: move their stories in or out as above. A takedown doesn't wait for the
+   weekly review.
 
 New stories show on the website within about a minute.
 
@@ -83,9 +124,12 @@ the other feeds' stories are still saved.
 ### Spend stop
 
 - A [$5 monthly spend cap](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps) on Cloud
-  Run pauses the website and the job until next month, or until the owner lifts it.
-- It doesn't cover Cloud Storage, so a normal budget alert also emails the owner at $1.
-- A limit on how many copies of the website run at once keeps computer time down.
+  Run, in this project only, pauses the website and the job until next month, or until the owner lifts it.
+- **It isn't instant and it isn't a promise of $5.** Google bills whatever is used before it takes effect. It
+  doesn't cover Cloud Storage either, though a paused website stops opening photos. See "Being public".
+- A normal budget alert for the project also emails the owner at $1. It only warns.
+- The website runs [at most two copies at once](https://docs.cloud.google.com/run/docs/configuring/max-instances).
+  Google can briefly go over that. Raise it if real visitors have to wait.
 
 ## Who may do what
 
@@ -95,13 +139,13 @@ whole project. [Storage roles](https://docs.cloud.google.com/storage/docs/access
 
 | Identity | May do | Role |
 |---|---|---|
-| `website` | Read the live bucket | Storage Object Viewer |
+| `website` | Read the live bucket. Only `site/` is mounted | Storage Object Viewer |
 | `collector` | Read both buckets, add files to waiting | Storage Object Viewer on both, Storage Object Creator on waiting |
 | `reviewer` | Read waiting; read, add, replace, delete and restore in live | Storage Object Viewer on waiting, Storage Object User on live |
 | `timer` | Start the collecting job | Cloud Run Invoker on the job |
 | `builder` | Build the code, update the website and job | The build and deploy roles in Google's guide above |
-| Login service | Pass signed-in visitors to the website | Cloud Run Invoker on the website |
-| Owner and guests | Open the website | IAP-secured Web App User |
+
+Visitors need no identity or role. They reach the website, never a bucket.
 
 **One key is needed: the reviewer's.** It is a service-account key, saved as a network secret in Claude's
 settings, so sessions can use it without holding the key file.
@@ -114,43 +158,66 @@ No other identity needs a stored key, and we keep nothing in Secret Manager ours
 
 ## Costs a month
 
-| Part | Private | After a year | Public, 50,000 visits |
+| Part | Quiet month, up to 200 visits | 1,000 visits | 50,000 visits |
 |---|---|---|---|
-| Data sent to visitors | $0 | $0 | $29.88 |
-| Opening photos in storage | $0 | $0 | $5.98 |
+| Data sent to visitors | $0 | $0.48 | $29.88 |
+| Opening photos in storage | under $0.01 | $0.10 | $5.98 |
 | Running the website | $0 | $0 | $2.88 |
-| Failure emails | $0 | $0.35 | $0 |
 | Everything else | $0 | $0 | $0 |
-| **Total** | **$0** | **$0.35** | **about $39** |
+| **Total** | **under $0.01** | **about $0.58** | **about $39** |
 
-**The sums.** Numbers marked * are estimates, because nothing has run yet.
+From 1 September 2027 at the earliest, add $0.35 a month for the failure emails.
 
-- **Data, public:** 50,000 visits × 5 MB* = 250 GB. 1 GB is free, so 249 × $0.12 = $29.88.
-- **Opening photos, public:** 50,000 visits × 100 files* × 3 storage requests* = 15 million. Minus
-  50,000 free, at $0.0004 a thousand = $5.98.
-- **Running, public:** 5 million requests minus 2 million free, at $0.40 a million = $1.20. Then
-  50,000 visits × 5 seconds* = 250,000 seconds, minus 180,000 free, at $0.000024 = $1.68. Together $2.88.
+**The sums.** Numbers marked * are estimates, because nothing has run yet. A visit is taken as 100 files* and
+5 MB*. That is high for today's 39 articles, which have 57 photos.
+
+- **Data:** 1 GB is free, then $0.12 a GB to most countries.
+  - 200 visits × 5 MB = 1 GB: $0.
+  - 1,000 visits × 5 MB = 5 GB. 4 × $0.12 = $0.48.
+  - 50,000 visits × 5 MB = 250 GB. 249 × $0.12 = $29.88.
+- **Opening photos:** visits × 100 files × 3 storage requests*. 50,000 are free, then $0.0004 a thousand.
+  - 200 visits: 60,000 requests, 10,000 paid = $0.004.
+  - 1,000 visits: 300,000 requests, 250,000 paid = $0.10.
+  - 50,000 visits: 15 million requests, 14.95 million paid = $5.98.
+- **Running:** visits × 100 requests, and visits × 5 seconds*.
+  - 1,000 visits: 100,000 requests and 5,000 seconds, both free.
+  - 50,000 visits: 5 million requests minus 2 million free, at $0.40 a million = $1.20. Then 250,000 seconds
+    minus 180,000 free, at $0.000024 = $1.68. Together $2.88.
 - **Files after a year:** 23 MB now + 1,200 approved stories* × 0.17 MB (209 MB) + about 68 MB waiting = 0.3 GB.
 - **More sources:** three times the stories is about 0.9 GB after a year, still free.
 
-**Free amounts, and use while private**
+**Free amounts, and use in a quiet month**
 
-| Part | Free each month | Then | Private use |
+| Part | Free each month | Then | Quiet month, 200 visits |
 |---|---|---|---|
-| [Cloud Run website](https://cloud.google.com/run/pricing) | 2 million requests, 180,000 seconds | $0.40 a million, $0.000024 a second | 6,000 requests* |
-| [Data to visitors](https://cloud.google.com/vpc/network-pricing) | 1 GB | $0.12 a GB | 0.3 GB* |
+| [Cloud Run website](https://cloud.google.com/run/pricing) | 2 million requests, 180,000 seconds | $0.40 a million, $0.000024 a second | 20,000 requests, 1,000 seconds* |
+| [Data to visitors](https://cloud.google.com/vpc/network-pricing) | 1 GB | $0.12 a GB, more to a few countries | 1 GB* |
 | [Keeping files](https://cloud.google.com/storage/pricing) | 5 GB | $0.02 a GB | 0.02 GB, 0.3 GB after a year* |
 | [Saving and listing files](https://cloud.google.com/storage/pricing) | 5,000 requests | $0.005 a thousand | 450* |
-| [Opening files](https://cloud.google.com/storage/pricing) | 50,000 requests | $0.0004 a thousand | 21,000* |
+| [Opening files](https://cloud.google.com/storage/pricing) | 50,000 requests | $0.0004 a thousand | 60,000 for visits, about 3,000 for collecting and review* |
 | [Collecting job](https://cloud.google.com/run/pricing) | 240,000 seconds | $0.000018 a second | 30 runs × 10 min* = 18,000 seconds |
 | [Cloud Scheduler](https://cloud.google.com/scheduler/pricing) | 3 timers | $0.10 each | 1 |
 | [Cloud Build](https://cloud.google.com/build/pricing) | 2,500 minutes | $0.006 a minute | 30 minutes* |
 | [Artifact Registry](https://cloud.google.com/artifact-registry/pricing) | 0.5 GB | $0.10 a GB | 0.3 GB* |
 | [Failure alert](https://cloud.google.com/stackdriver/pricing) | Free until 1 September 2027 at the earliest | $0.35 | 1 |
 
-The [login](https://cloud.google.com/iap/pricing) and traffic from storage to Cloud Run in the same region
-are free. Storage's free amounts apply only in Iowa, Oregon and South Carolina. Free amounts are shared
-with anything else on the same billing account.
+Traffic from storage to Cloud Run in the same region is free. Storage's free amounts apply only in Iowa,
+Oregon and South Carolina.
+
+**Free amounts are shared across the whole billing account,** not given to each project. If other use had
+already taken all of them, a quiet month would still cost under $1.
+
+### Being public
+
+- **Bots count as visits.** They find every public address, and some ignore `robots.txt`. One that downloads all
+  57 photos (about 6 MB*) every day adds about 0.2 GB a month, or $0.02.
+- **The limit on running copies holds down computer time, not data.** Two copies can still send a lot of photos.
+- **Keeping photos in the browser helps with people who come back,** not with new visitors or bots.
+- **When the $5 stop would act** depends on whether it counts data, which isn't confirmed. It uses list prices
+  before free amounts: about $0.32 for the job, $0.00016 a visit for running and $0.0006 a visit for data.
+  - If it counts data: at about 6,000 visits, with a real bill of about $4.
+  - If it doesn't: at about 29,000 visits, with a real bill of about $21.
+- A month of 50,000 visits needs a higher stop, or the website pauses partway.
 
 ## Limits
 
@@ -159,46 +226,58 @@ with anything else on the same billing account.
 - **Folder guessing (`implicit-dirs`) is on by default** and adds a list request, over ten times the price
   of a read, to each file lookup. Turn it off. Then `site/` and `site/img/` need empty folder objects, or
   the website won't find the photos.
-- **The spend cap isn't instant,** and it counts list prices before free amounts. A public month like the
-  one above needs a higher cap.
+- **The spend cap isn't instant,** counts list prices before free amounts, and leaves out storage.
+- **Being held is a matter of folders.** The website's identity could read `held/`, but only `site/` is mounted.
+  The check in the build order proves nothing held gets out.
 - **Unreviewed stories disappear after 90 days** in the waiting bucket.
 - **Undo doesn't cover losing the whole Google account or project.** A deleted project's storage is kept
   only for the shorter of the 90 days and Google's project recovery period.
-- **Turning the login on for the first time** needs the Google Cloud console if the project has no
-  organization, and an "External" audience.
-- **A free-trial account must be [moved to a paid one](https://docs.cloud.google.com/free/docs/free-cloud-features)**
-  or everything stops when the trial ends. The free amounts stay.
 
 ## Moving today's stories in
 
 The only complete copy is the owner's private preview: 132 articles and 213 photos, about 23 MB.
 
 1. Save the preview's `items.json` and `img/`, and note each file's SHA-256 from the preview's file list.
-2. Copy all 214 files to the live bucket.
-3. Download them again and compare every SHA-256. All must match.
-4. Test the undo: overwrite a test file, delete it, and restore it.
-5. Keep the preview untouched until steps 3 and 4 and the first weekly review have worked. Google Cloud is
+2. Split `items.json` by the rule above: 39 articles for `site/`, 93 for `held/`. Write `held/sites.json`.
+3. Copy the photos to the matching folder: 57 to `site/img/` and 156 to `held/img/`. One held photo,
+   `de919e2c03-big.jpg`, isn't marked in `items.json`, so go by the file names. Then copy the two lists.
+4. Download everything again. All 213 photos must match their SHA-256, and the two lists together must hold
+   the same 132 articles, unchanged, with none in both.
+5. Test the undo: overwrite a test file, delete it, and restore it.
+6. Keep the preview untouched until steps 4 and 5 and the first weekly review have worked. Google Cloud is
    then the content's home.
 
 ## Build order
 
-Nothing below starts before the owner's OK, with a card on file and the $5 stop.
+Nothing below starts before the owner's OK.
 
-1. Write the website server, the job and the build file. Change `collect.py`. Test without touching Google.
-2. The owner pastes one prompt into Claude in Chrome. It sets up the project, buckets, identities, login,
-   timer, alerts and spend stop, connects GitHub, saves the reviewer's key and tests it all. It stops only
-   for passwords, codes and card details.
-3. Move the stories in and check every file.
-4. Check that the page, `items.json` and a photo don't open without the login. Run the first collection.
-5. Do the first weekly review with the owner.
+1. Write the website server, the job and the build file. Change `collect.py`. In `site/index.html`, hide a room
+   with no stories everywhere: today its door is hidden, but the menu inside the other rooms still lists it and
+   its address stops with an error. The six chosen door photos are all from held stories, so pick new ones
+   from the shown stories. Add the takedown contact. Change `tests/check.js`, which expects stories in
+   every room. Test without touching Google.
+2. The owner pastes one prompt into Claude in Chrome. It makes a separate project for Vitrine in the owner's
+   existing Google Cloud account and links it to the billing account already there. It sets up the buckets,
+   identities, timer, alerts and spend stop, connects GitHub, saves the reviewer's key and tests it all. It
+   touches no other project, and stops only for passwords and codes, or for a card if none is on file.
+3. Move the stories in, split into shown and held, and check every file.
+4. Check, without signing in to anything:
+   - the page, `items.json` and a shown photo open;
+   - `items.json` has no story from a held site;
+   - all 156 held photos, `held/items.json`, `held/sites.json` and `rejected.json` give "not found" at the
+     website's address;
+   - neither bucket opens a file or a list at Google's own storage address.
+5. Run the first collection, then do the first weekly review with the owner. Move one story to `held/` and
+   back, and check that the website follows.
 6. Record the host, address and deploy steps in `AGENTS.md`.
 7. Suggest deleting the old, unused Meta key from GitHub and cancelling it in Meta. The owner decides.
 
-Photo rights must be settled before the site goes public.
+Permission requests can go out at any time. The website doesn't wait for the answers.
 
 ## What `collect.py` needs
 
-- **Know what to skip:** IDs in the live list, in finished waiting folders and in `rejected.json`.
+- **Know what to skip:** IDs in `site/items.json`, `held/items.json`, finished waiting folders and
+  `rejected.json`. Without the held list, held stories would come back every day.
 - **Save only new stories,** in a new folder, with `items.json` last. Today it rewrites one whole list.
 - **Work on a temporary local copy,** then upload with the storage API.
 - **Report a failing feed.** Today it prints the error and exits normally. It should save the other feeds'
@@ -207,6 +286,14 @@ Photo rights must be settled before the site goes public.
 
 ## Options rejected
 
+- **A login in front of the website:** not needed for a site anyone may read. Google's
+  [Identity-Aware Proxy](https://docs.cloud.google.com/run/docs/securing/identity-aware-proxy-cloud-run) can be
+  turned on later, at the same address.
+- **[Firebase Hosting](https://firebase.google.com/docs/hosting):** made for public static sites, with a
+  worldwide network and [more free data](https://firebase.google.com/docs/hosting/usage-quotas-pricing), 10 GB a
+  month. But its files change only when the site is published again, so every weekly review and takedown would
+  need that. It can pass visitors on to Cloud Run instead, which only adds a part. Nothing here needs accounts
+  or a database. Worth another look if visitors get accounts or saved articles.
 - **Photos inside the website's build:** every weekly review would mean rebuilding the site.
 - **Collecting weekly:** would miss about half of the busiest feed's posts.
 - **Review on a private page where the owner approves each story:** needs no key, but is a weekly chore for
@@ -222,5 +309,13 @@ Photo rights must be settled before the site goes public.
 - Whether the owner's Claude settings offer the type "GCP access token (with Service Account Key)".
   [Claude's documentation](https://claude.com/docs/claude-tag/admins/add-connections) lists it, but
   [some account roles get a shorter form](https://code.claude.com/docs/en/cloud-environments#add-network-secrets).
+- **The rule for held stories.** It is the recommended default until the owner confirms it.
+- The rules of Dezeen and Apartment Therapy were seen only in search results, because both refuse automated
+  readers.
+- **Addicted 2 Decorating's 16 stories may need a yes too.** [Its rules](https://www.addicted2decorating.com/terms-conditions)
+  allow its own photos with a credit and link, but not edited or altered without written approval. We resize
+  photos, and the page crops some. Ask, and hold them if the answer is no.
+- Which address the takedown contact uses. The owner chooses it at build time.
+- That the existing billing account is a paid one, not a trial, with a card on file. It very likely is.
 - Whether the spend cap counts data sent to visitors, the biggest public cost.
 - How many storage requests each photo takes. Three is assumed, with nothing reused.
