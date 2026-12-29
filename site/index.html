@@ -35,7 +35,9 @@ footer{padding:26px 4vw 40px;border-top:1px solid var(--ink);color:#555}
 @media(min-width:860px){.line{grid-template-columns:7fr 4fr;align-items:end}.in{display:grid;gap:12px}.in a{display:block;font:500 21px/1.15 var(--serif);border-top:1px solid rgba(255,255,255,.6);padding-top:11px}}
 @media(min-width:760px){.p a:nth-child(7n+1){grid-column:1/9}.p a:nth-child(7n+1) img{aspect-ratio:3/2}.p a:nth-child(7n+1) h3{font-size:clamp(34px,4.2vw,62px)}
 .p a:nth-child(7n+2){grid-column:9/13;align-self:end}.p a:nth-child(7n+2) img{aspect-ratio:3/4}.p a:nth-child(7n+3){grid-column:1/4}.p a:nth-child(7n+4){grid-column:4/9}.p a:nth-child(7n+5){grid-column:9/13}.p a:nth-child(7n+3) img{aspect-ratio:3/4}.p a:nth-child(7n+5) img{aspect-ratio:1}
-.p a:nth-child(7n+6){grid-column:2/7;align-self:center}.p a:nth-child(7n){grid-column:7/13}.p a:nth-child(7n) img{aspect-ratio:4/5}}
+.p a:nth-child(7n+6){grid-column:2/7;align-self:center}.p a:nth-child(7n){grid-column:7/13}.p a:nth-child(7n) img{aspect-ratio:4/5}
+/* a story left alone on the last row sits large in the middle */
+.p a:last-child:is(:nth-child(7n+3),:nth-child(7n+6)){grid-column:3/11}.p a:last-child:is(:nth-child(7n+3),:nth-child(7n+6)) img{aspect-ratio:3/2}.p a:last-child:is(:nth-child(7n+3),:nth-child(7n+6)) h3{font-size:clamp(34px,4.2vw,62px)}}
 @media(max-width:700px){.d{display:grid;grid-template-columns:1fr 1fr 1fr;height:auto}.d a{height:210px}.d span{left:12px;font-size:19px;bottom:12px}nav{gap:0 20px}nav>*{font-size:18px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body><main id="app"></main>

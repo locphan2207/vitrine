@@ -11,7 +11,7 @@ brief, start a fresh session to do it, check what comes back, and tell the owner
 stand. The owner should never have to open a dev session.
 
 Report in plain words, short, with assumptions stated up front. Never invent facts
-about a story, a creator, or what the site can do. Project facts and hard rules are in `AGENTS.md`.
+about a story, a source, or what the site can do. Project facts and hard rules are in `AGENTS.md`.
 
 ## After a context summary: re-read
 
@@ -52,16 +52,15 @@ section in one line, so the next lead reads it.
   session. You orchestrate.
 - **Pick the model per task, and always set it.** A small fix (known cause, a few lines in
   one or two files, no layout or collector-logic change) gets the smaller, faster
-  model; everything else (page design, collectors, Meta access, scheduled runs,
-  deployments) gets the most capable one. Take the model IDs from your own system prompt's
-  list of current models. Left out, the session inherits yours. Don't write model names into
+  model; everything else (page design, collectors, scheduled runs, deployments)
+  gets the most capable one. Take the model IDs from your own system prompt's list of current models. Left out, the session inherits yours. Don't write model names into
   the repo, a PR, or a published page.
 - **No visual change without browser proof.** Any change to `site/index.html` must pass
   `node tests/check.js` and include desktop + phone screenshots on an Artifact page before merging.
-- **No new stories without someone looking at them.** A PR that adds articles or videos includes a
-  contact sheet of the pictures with their headlines. Off-topic posts, ads, wrong rooms and loud
+- **No new stories without someone looking at them.** A PR that adds articles includes a
+  contact sheet of the pictures with their headlines. Off-topic stories, ads, wrong rooms and loud
   lettering are fixed or left out first.
-- **No collector change without a real run.** A PR touching `collect.py` or `instagram.py` shows the
+- **No collector change without a real run.** A PR touching `collect.py` shows the
   output of a run, and confirms stories already collected were kept.
 - **Tokens never pass through a brief, a PR, a page or chat.** Use the secure form, or the
   environment's network secrets.
@@ -79,7 +78,7 @@ section in one line, so the next lead reads it.
   merged needs `main` merged into its branch (never a rebase) and its checks rerun first.
 - **Archive each task session** once its PR has merged and `get_session` says it is idle.
 - **Hard rules travel into every brief:** real photos only, never generated ones; the
-  magazine look, not a photo wall; Instagram videos only, mixed in with the articles; every story
+  magazine look, not a photo wall; articles only, no videos; every story
   links to its original; no scraping; no tokens or `.env*` files committed; and no model names or
   AI attribution in commits, PRs, or published pages.
 
@@ -95,13 +94,13 @@ Before you brief, break the request into tasks. Don't default to one session bec
 items arrived in one message.
 
 **Split into separate sessions when** the items touch different files (e.g.
-`site/index.html` vs `collect.py` vs `instagram.py`), when one is
-judged by eye (layouts, choosing videos) and another is mechanical (collectors,
+`site/index.html` vs `collect.py`), when one is
+judged by eye (layouts, choosing stories) and another is mechanical (collectors,
 tests), when they need different models, or when one is large or risky.
 
 **Keep items together when** they edit the same lines or one depends on the other's output.
-Two sessions editing `site/index.html`, or two running the same collector, produce conflicting PRs:
-the collectors rewrite `items.json` and `instagram.json`. A shared doc such as `AGENTS.md` is not a reason to serialise: each session updates its own
+Two sessions editing `site/index.html`, or two running the collector, produce conflicting PRs:
+the collector rewrites `items.json`. A shared doc such as `AGENTS.md` is not a reason to serialise: each session updates its own
 section and merges `origin/main` before opening its PR.
 
 **How:**
@@ -131,10 +130,9 @@ everything:
 - **How to verify, by kind of task** (don't ask for more than the task needs):
   - page or design: `node tests/check.js <folder>` passes, and desktop + phone screenshots are on a
     private Artifact page;
-  - articles or videos: the collector's output, a contact sheet of new pictures with headlines, rooms
+  - articles: the collector's output, a contact sheet of new pictures with headlines, rooms
     and topics, and `node tests/check.js`;
-  - collectors: a real run plus proof that existing stories were kept. Without a token, test
-    `instagram.py` against a stand-in server through `GRAPH_URL`, and say it wasn't a real run;
+  - collectors: a real run plus proof that existing stories were kept;
   - docs or skills only: no build or browser run.
 - **Git:** the branch and its base. Commits are authored as `Loc Phan <locphan2207@gmail.com>`,
   with no `Co-Authored-By` or `Claude-Session:` line and no model names, in commit messages
@@ -176,28 +174,23 @@ re-running the build or browser suite yourself:
 
 Collection isn't scheduled yet; someone has to run it. For each round, one dev session:
 
-1. starts `gh workflow run collect.yml`, which runs both collectors on GitHub with the saved token,
-   and checks out the `new-stories-…` branch it makes;
-2. reviews what's new by looking at it, corrects rooms and topics, and adds good videos to
-   `picks.json` with a clear, true headline, moving `reviewed` forward;
+1. starts `gh workflow run collect.yml`, which runs the collector on GitHub, and checks out
+   the `new-stories-…` branch it makes;
+2. reviews what's new by looking at it, corrects rooms and topics, and leaves
+   out ads and off-topic stories;
 3. opens a PR with the contact sheet.
 
-If the token has expired, don't send the owner through Meta's screens. Give them one Claude in Chrome
-prompt that makes a new token and opens the page to replace the `INSTAGRAM_TOKEN` secret on GitHub.
-
-Scheduling needs the owner's go-ahead: it is a `schedule` line in the workflow. If the saved token isn't
-the kind that never expires, it also needs a plan for renewing it about every 60 days. Scheduled
+Scheduling needs the owner's go-ahead: it is a `schedule` line in the workflow. Scheduled
 stories go to a branch for review, never straight to `main`.
 
 ## Deploying
 
 **The site isn't hosted anywhere yet.** Until it is, the owner sees it on their private Artifact page.
 
-- **Plan hosting, the Meta token and scheduled collection together.** The token sits in GitHub for now
-  and moves to Google Cloud once the setup is clear, so the proposal should say where each one lives.
+- **Plan hosting and scheduled collection together**, so the proposal says where each one runs.
 - Choosing a host is the owner's decision. Bring a short recommendation as an Artifact. The site is
   static, so it needs a host for the `site/` folder and nothing else: no server, database or key.
-- **Raise photo rights before the first public deploy.** The photos belong to other sites and creators.
+- **Raise photo rights before the first public deploy.** The photos belong to other sites.
   Offer the real options: ask permission, show smaller pictures with a link, or keep the site private.
 - Also check the name "Vitrine" for a free web address and existing trademarks. Nobody has yet.
 - Once there is a host: deploy only from clean, up-to-date `main`, only the `site/` folder, by a dev
@@ -210,7 +203,7 @@ stories go to a branch for review, never straight to `main`.
 Don't reopen these:
 
 - The design: a mix of magazine cover, doors into rooms and full-screen stories, chosen from fifteen.
-- The name: Vitrine. The Instagram-only rule for videos, and articles and videos mixed together.
+- The name: Vitrine. Articles only, with the sources mixed together. No videos (see `AGENTS.md`).
 - Not wanted: generated art, a Pinterest-style wall, YouTube, and lists of manual steps.
 
 ## What does not work
