@@ -505,6 +505,43 @@ func TestLogsLeaveVisitorsOut(t *testing.T) {
 	}
 }
 
+// Go's own log names the visitor when an answer crashes part way.
+func TestCrashPartWayLeavesVisitorsOut(t *testing.T) {
+	logged := make(chan string, 10)
+	log.SetOutput(writerFunc(func(p []byte) (int, error) { logged <- string(p); return len(p), nil }))
+	defer log.SetOutput(io.Discard)
+	srv := serve(t, failing(func(string) (io.ReadSeekCloser, time.Time, error) {
+		return &crashingFile{Reader: strings.NewReader("photo")}, time.Time{}, nil
+	}))
+	if res, err := http.Get(srv.URL + "/img/" + shown + ".jpg"); err == nil {
+		if _, err := io.ReadAll(res.Body); err == nil {
+			t.Error("the browser would keep half a photo for a day")
+		}
+		res.Body.Close()
+	}
+	srv.Close() // waits for the connection to end, and so for its log line
+	select {
+	case line := <-logged:
+		t.Errorf("logged %q", line)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// crashingFile can be opened and checked, then crashes while it is being sent.
+type crashingFile struct {
+	*strings.Reader
+	reads int
+}
+
+func (f *crashingFile) Read(p []byte) (int, error) {
+	if f.reads++; f.reads > 1 {
+		panic("oops")
+	}
+	return f.Reader.Read(p)
+}
+
+func (f *crashingFile) Close() error { return nil }
+
 type writerFunc func([]byte) (int, error)
 
 func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
