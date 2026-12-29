@@ -44,8 +44,9 @@ for displaying a collection.
 | `site/index.html` | The whole website: page, styles and script in one file. No build step. It asks for `items.json` and `img/…` next to itself. Named values at the top of its script set the takedown contact (`CONTACT`), the fewest stories a room needs (`MIN_STORIES`), each room's door photo (`ROOMS`) and which part of a photo phones show (`FOCUS`). A story can set its own with `focus` in `items.json`, a number from 0 (left edge) to 100 (right edge), so a new story needs no code change |
 | `content/` | The stories, `items.json`, and their photos, `img/`. Ignored by git, so a fresh copy of the repository doesn't have it |
 | `collect.py` | Reads the feeds in `sources.json`, adds new articles to `content/items.json`, saves a small and a large photo. With `LIVE_BUCKET` set it finds stories for the weekly review instead |
-| `storage.py` | Reads and writes files in Google Cloud Storage, for `collect.py` and the review tool. It holds no key |
-| `tests/test_*.py`, `tests/fake_storage.py` | Tests of the collector and the storage file, with made-up feeds and a stand-in for Google's storage |
+| `review.py` | The review tool. Makes every change to the stored stories: publish, turn down, retire, take down, restore and check. Never edit the lists by hand |
+| `storage.py` | Reads and writes files in Google Cloud Storage, for `collect.py` and `review.py`. It holds no key |
+| `tests/test_*.py`, `tests/fake_storage.py` | Tests of the collector, the review tool and the storage file, with made-up feeds and a stand-in for Google's storage |
 | `tests/check.js` | Browser check of every page at desktop and phone size, and of a room with too few stories, a story's own `focus`, no stories and failed loading |
 | `server/` | The small web server that will run the public website. It sends the page, `items.json`, `robots.txt` and photos, and answers "not found" to everything else |
 | `docs/sources.md` | The sites we collect from, the ones to ask first, and the ones turned down, with why |
@@ -55,7 +56,8 @@ for displaying a collection.
 ```bash
 python3 collect.py                  # new articles (needs Pillow)
 LIVE_BUCKET=name python3 collect.py # only stories the website hasn't had, in new-stories/, for the weekly review
-python3 -m unittest discover tests  # the collector's and storage tests; they never touch Google
+LIVE_BUCKET=name python3 review.py --help  # change the stored stories; nothing changes without --yes
+python3 -m unittest discover tests  # the collector's, review tool's and storage tests; they never touch Google
 node tests/check.js /tmp/shots      # needs Playwright, content/ and an existing folder
 go -C server test .                 # the server's tests (needs Go 1.27)
 STORIES_DIR=../content go -C server run .          # the website at http://localhost:8080
@@ -73,6 +75,8 @@ docker build -f server/Dockerfile -t vitrine .     # the server's image, built f
 - With `LIVE_BUCKET`, `collect.py` skips stories in the bucket's `site/items.json` and `removed.json` (turned down,
   too old or taken down) and never writes to the bucket. If a feed failed it ends with an error that names it, after
   saving the others' stories.
+- `review.py` shows only stories from sites in `sources.json` or its own `ALSO_ALLOWED` list, for a site that says
+  yes but isn't collected from. Taking a quiet site out of `sources.json` while its stories are shown needs a line there.
 - The weekly session isn't scheduled yet. New stories are never reviewed as a branch or a PR.
 
 ## Stories and photos
