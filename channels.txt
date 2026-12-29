@@ -1,0 +1,13 @@
+# Instagram creators to follow, one per line. Room and topic are optional and
+# are used when a caption doesn't say. Remove a line to stop following someone.
+# @name | Kitchen | DIY
+@thesorrygirls | | DIY
+@angelarosehome | | DIY
+@yellowbrickhome | | Makeovers
+@chrislovesjulia
+@lonefoxhome | | DIY
+@thisoldhouse | | DIY
+@studiomcgee
+@houseandhomemag | | Home tours
+@apartmenttherapy
+@jennikayne

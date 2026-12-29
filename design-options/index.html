@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Open House</title>
+<meta name="claude:search" content="Clickable home page designs for a site that collects interior design, makeover and DIY articles with photos. A gallery shows each design as a large preview; open one to use it full size with real articles, then step to the next to compare. Ten styles cover magazine covers and page spreads, a newsstand, rooms seen through arched doors, a gallery hallway, and full-screen films of photos. A design options board or style picker.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500&family=Archivo:wdth,wght@62..125,500..800&family=Young+Serif&family=Figtree:wght@400;500&family=Gloock&family=Syne:wght@600..800&family=Gochi+Hand&family=Rubik+Dirt&family=Inter+Tight:wght@500;700&family=Gabarito:wght@400..800&family=Manrope:wght@400..700&family=Outfit:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#161616);--ink:light-dark(#161616,#f3f3f3);--soft:light-dark(#5d5d5d,#b4b4b4);--line:light-dark(#d9d9d9,#3a3a3a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+:focus-visible{outline:3px solid #2541e8;outline-offset:3px}
+#pick{max-width:1320px;margin:auto;padding:clamp(24px,4vw,52px) max(16px,3vw) 60px}
+h1{font-size:clamp(30px,4vw,48px);line-height:1.06;letter-spacing:-.025em;font-weight:600;margin:0 0 10px}
+#pick>p{margin:0;max-width:62ch;color:var(--soft)}
+#cards{display:grid;gap:52px;margin-top:32px}.row{display:grid;gap:34px 24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}#cards .mix h2{font-size:clamp(28px,3vw,38px)}@media(min-width:860px){#cards .mix{display:grid;grid-template-columns:2fr 1fr;gap:32px;align-items:center}}
+#cards a{color:inherit;text-decoration:none;display:block}#cards img{display:block;width:100%;aspect-ratio:1280/744;object-fit:cover;object-position:top;border:1px solid var(--line)}
+#cards h2{font-size:25px;line-height:1.1;margin:16px 0 6px;font-weight:600;letter-spacing:-.015em}#cards a:hover h2{text-decoration:underline;text-underline-offset:4px}
+#cards p{margin:0 0 6px;max-width:56ch}#cards p+p{color:var(--soft);font-size:15px}
+#bar{position:fixed;z-index:20;left:0;right:0;bottom:0;height:56px;background:#161616;color:#fff;display:flex;align-items:center;gap:4px 18px;padding:0 max(12px,2vw)}
+#bar a{color:#fff;min-height:44px;display:inline-flex;align-items:center;font-weight:500;text-underline-offset:4px;white-space:nowrap}#bar b{flex:1;text-align:center;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#bar :focus-visible{outline-color:#fff}
+#view{padding-bottom:56px}@media(max-width:520px){#bar{font-size:15px;gap:12px}}
+</style></head><body>
+<main id="pick"><h1>Your three favorites, taken further</h1><p>Two new versions of each design you picked, plus one that joins all three. Open them, then tell Claude which you like, such as “3A” or “the mix, with the covers from 1B”.</p><div id="cards"></div></main>
+<div id="view" hidden></div><div id="bar" hidden></div>
+<script src="designs.js"></script><script src="designs2.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i);let all=[],st={},cur=null,clean=null;
+const by3=n=>DESIGNS.find(d=>d.no===n),SHOW=[ROUND2[0],...['1','3','7'].flatMap(n=>[by3(n),...ROUND2.filter(d=>d.no[0]===n)])];
+const card=(d,cls='')=>`<a class="${cls}" href="#${d.id}"><img src="shots/${d.id}.jpg" alt="Preview of ${d.name}"><div><h2>${d.no}${d.no==='Mix'?':':'.'} ${d.name}</h2><p>${d.text}</p>${cls==='o'?'<p>The one you picked</p>':''}</div></a>`;
+$('cards').innerHTML=card(ROUND2[0],'mix')+['1','3','7'].map(n=>`<div class="row">${card(by3(n),'o')}${ROUND2.filter(d=>d.no[0]===n).map(d=>card(d)).join('')}</div>`).join('');
+const mix=a=>{a=[...a];const o=[];while(a.length){const p=o.at(-1)?.source;let i=a.slice(0,14).findIndex(x=>x.source!==p);o.push(a.splice(Math.max(i,0),1)[0])}return o};
+function draw(focus){
+ const host=$('view').firstChild,r=host.shadowRoot,k=st.k||'All',L=all.filter(x=>k==='All'||x.kind===k),i=L.findIndex(x=>x.id===cur.lead);if(i>0&&k==='All'&&!st.room)L.unshift(L.splice(i,1)[0]);const h=cur.html(L,k,all,st);
+ r.innerHTML=`<style>${BASE}${cur.css}</style>${h.startsWith('<div class="r"')?h:`<div class="r">${h}</div>`}`;clean?.();clean=cur.js?.(r,L)||null;
+ if(focus)[...r.querySelectorAll(`[data-${focus[0]}]`)].find(b=>b.dataset[focus[0]]===focus[1])?.focus({preventScroll:true});
+}
+function route(){
+ const i=SHOW.findIndex(d=>d.id===location.hash.slice(1));clean?.();clean=null;cur=SHOW[i]||null;$('pick').hidden=!!cur;$('view').hidden=$('bar').hidden=!cur;$('view').innerHTML='';scrollTo(0,0);
+ if(!cur||!all.length)return;st={};const n=SHOW.length,p=SHOW[(i+n-1)%n],q=SHOW[(i+1)%n];
+ $('bar').innerHTML=`<a href="#all-designs">All designs</a><b>${cur.no==='Mix'?'Mix:':cur.no+'.'} ${cur.name}</b><a href="#${p.id}" aria-label="Previous design: ${p.name}">Previous</a><a href="#${q.id}" aria-label="Next design: ${q.name}">Next</a>`;
+ const host=document.createElement('div');host.attachShadow({mode:'open'});$('view').append(host);
+ host.shadowRoot.addEventListener('click',e=>{const b=e.target.closest('[data-k],[data-room],[data-color],[data-issue]');if(!b)return;const d=b.dataset,t=['k','room','color','issue'].find(n=>n in d);st[t]=d.toggle&&st[t]===d[t]?null:d[t];if(t==='k')st.room=null;draw([t,d[t]]);if(cur.top&&t!=='k')scrollTo(0,0)});
+ draw();
+}
+addEventListener('hashchange',route);
+fetch('items.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{all=mix(d);route()}).catch(()=>{$('pick').querySelector('p').textContent='The articles didn’t load. Refresh the page to try again.'});
+route();
+}
+</script></body></html>

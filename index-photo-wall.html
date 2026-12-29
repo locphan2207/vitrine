@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Open House</title>
+<meta name="claude:search" content="A photo-first site that collects interior design, house makeover, home tour and DIY articles from several magazines and blogs in one place. Browse a wall of photos, search, filter by topic, room or source, save favorites, and click through to read each article on its original site. Similar to a home decor news reader or a Pinterest-style idea board.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#171513);--ink:light-dark(#1d1a17,#f4f0ea);--soft:light-dark(#655f58,#b5ada3);--fill:light-dark(#f0eeeb,#2a2623);--red:light-dark(#c42f1c,#ff8570)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.w{max-width:1400px;margin:auto;padding-inline:max(16px,3vw)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+h1{font-size:clamp(28px,3.4vw,42px);line-height:1.08;letter-spacing:-.02em;font-weight:700;margin:14px 0 18px;max-width:22ch;text-wrap:balance}
+a{color:inherit;text-decoration:none}
+header{display:flex;align-items:center;gap:12px 20px;padding-block:12px}
+header>a{font-weight:700;font-size:21px;letter-spacing:-.02em;white-space:nowrap}
+input,select,button{font:500 16px "Schibsted Grotesk",system-ui,sans-serif;color:var(--ink);background:var(--fill);border:0;border-radius:8px;min-height:44px;padding:0 14px}
+input{flex:1;max-width:460px;margin-left:auto}input::placeholder{color:var(--soft);opacity:1}
+button,select{cursor:pointer}
+.lead{display:grid;gap:14px}
+.lead a{position:relative;display:block;overflow:hidden;border-radius:6px;background:var(--fill);aspect-ratio:4/3}
+.lead img{width:100%;height:100%;object-fit:cover;display:block}
+.lead div{position:absolute;inset:auto 0 0;padding:70px 18px 15px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.78))}
+.lead b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-size:17px;line-height:1.2;font-weight:600;text-wrap:balance}.lead span{font-size:14px;display:block;margin-top:5px}
+.lead a:first-child b{font-size:clamp(21px,2.3vw,30px)}
+@media(min-width:680px){.lead{grid-template-columns:2fr 1fr 1fr;grid-template-rows:repeat(2,clamp(170px,20vw,270px))}.lead a{aspect-ratio:auto}.lead a:first-child{grid-row:span 2}}
+@media(max-width:679px){.lead{grid-template-columns:1fr 1fr;gap:10px}.lead a:first-child{grid-column:1/-1}.lead a:not(:first-child){aspect-ratio:1}.lead div{padding:50px 12px 11px}.lead b{font-size:15px}.lead span{font-size:13px}}
+nav{display:flex;gap:4px 24px;flex-wrap:wrap;margin-top:32px}
+nav a{min-height:44px;display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:18px;color:var(--soft);border-bottom:3px solid transparent}
+nav a:hover{color:var(--ink)}nav a[aria-current]{color:var(--ink);border-color:var(--red)}nav small{font-weight:400;font-size:14px}
+.f{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:16px 0 20px}.f p{margin:0 0 0 auto;color:var(--soft);font-size:15px}
+#wall{display:flex;gap:18px;align-items:flex-start}#wall>div{flex:1;display:grid;gap:26px}
+.c{position:relative}.c img{width:100%;height:auto;display:block;border-radius:6px;background:var(--fill)}
+.c b{display:block;font-weight:600;line-height:1.28;margin-top:10px;overflow-wrap:break-word}.c a:hover b{text-decoration:underline;text-underline-offset:3px}
+.c span{display:block;color:var(--soft);font-size:14px;margin-top:3px}
+.c button{position:absolute;top:8px;right:8px;width:44px;min-height:44px;padding:0;border-radius:50%;background:rgba(255,255,255,.93);display:grid;place-items:center}
+.c svg{width:21px;height:21px;fill:none;stroke:#1d1a17;stroke-width:2}.c [aria-pressed=true] svg{fill:#c42f1c;stroke:#c42f1c}
+@media(max-width:500px){#wall{gap:12px}#wall>div{gap:20px}.c b{font-size:15px}.c span{font-size:13px}header{flex-wrap:wrap}input{order:3;flex-basis:100%;max-width:none}#saved{margin-left:auto}nav{gap:0 18px}nav a{font-size:16px}.f p{margin:0;width:100%}.f select{flex:1}}
+.more{display:block;margin:34px auto 0;padding-inline:26px;background:var(--ink);color:var(--bg);font-weight:600}
+.none{padding:30px 0}
+footer{background:var(--fill);margin-top:56px;padding-block:30px;font-size:15px}footer p{margin:0 0 8px;max-width:75ch}footer a{text-decoration:underline;text-underline-offset:3px;margin-right:14px;line-height:2}
+</style></head><body>
+<div class="w"><header><a href="#all">Open House</a><input id="q" type="search" placeholder="Search kitchens, wallpaper, IKEA…" aria-label="Search articles"><button id="saved" type="button">Saved</button></header>
+<main><div id="top"><h1>Home design, makeovers and DIY, all in one place</h1><div class="lead" id="lead"></div></div>
+<nav id="nav" aria-label="Topics"></nav>
+<div class="f"><select id="room" aria-label="Room"></select><select id="src" aria-label="Source"></select><p id="n" role="status">Loading articles…</p></div>
+<div id="wall"></div><button class="more" id="more" type="button" hidden>Show more</button></main></div>
+<footer><div class="w"><p id="srcs"></p><p>Headlines and photos belong to the sites credited. Every link opens the original article.</p></div></footer>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const KINDS=['All','Makeovers','DIY','Home tours','Decorating','Products'],slug=s=>s.toLowerCase().replace(/ /g,'-');
+const M='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' '),day=d=>{const[,m,x]=d.split('-');return M[m-1]+' '+ +x};
+let all=[],shown=40,cols=0,saved=new Set;try{saved=new Set(JSON.parse(localStorage.getItem('oh-saved')||'[]'))}catch{}
+const heart='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C5 15.5 2.8 12 2.8 8.7A4.9 4.9 0 0 1 12 6.4a4.9 4.9 0 0 1 9.2 2.3c0 3.3-2.2 6.8-9.2 11.8Z"/></svg>';
+const link=x=>`href="${/^https:/.test(x.url)?esc(x.url):'#'}" target="_blank" rel="noopener"`;
+// newest first, but avoid the same site twice in a row
+const mix=a=>{a=[...a];const o=[];while(a.length){const p=o.at(-1)?.source;let i=a.slice(0,14).findIndex(x=>x.source!==p);o.push(a.splice(Math.max(i,0),1)[0])}return o};
+const kind=()=>location.hash.slice(1)||'all';
+function hits(skipKind){
+ const q=$('q').value.trim().toLowerCase().split(/\s+/).filter(Boolean),k=kind();
+ return all.filter(x=>(skipKind||k==='all'||(k==='saved-items'?saved.has(x.id):slug(x.kind)===k))
+  &&(!$('room').value||x.rooms.includes($('room').value))&&(!$('src').value||x.source===$('src').value)
+  &&q.every(w=>(x.title+' '+x.source+' '+x.kind+' '+x.rooms.join(' ')).toLowerCase().includes(w)));
+}
+function draw(){
+ const k=kind(),pool=hits(true),h=mix(hits());
+ const plain=k==='all'&&!$('q').value&&!$('room').value&&!$('src').value;$('top').hidden=!plain;
+ $('nav').innerHTML=KINDS.map(n=>`<a href="#${slug(n)}" ${slug(n)===k?'aria-current="page"':''}>${n} <small>${n==='All'?pool.length:pool.filter(x=>x.kind===n).length}</small></a>`).join('');
+ $('saved').textContent=`Saved ${saved.size||''}`;$('saved').setAttribute('aria-pressed',k==='saved-items');
+ const lead=plain?window.leadIds:new Set,list=h.filter(x=>!lead.has(x.id));
+ $('n').textContent=h.length===1?'1 article':h.length+' articles';
+ cols=innerWidth<680?2:innerWidth<1000?3:innerWidth<1300?4:5;const C=Array.from({length:cols},()=>[0,'']);
+ for(const x of list.slice(0,shown)){const c=C.reduce((a,b)=>b[0]<a[0]-.02?b:a);c[0]+=x.h/x.w+.42;
+  c[1]+=`<div class="c"><a ${link(x)}><img src="img/${esc(x.id)}.jpg" width="${+x.w}" height="${+x.h}" loading="lazy" alt=""><b>${esc(x.title)}</b><span>${esc(x.source)}, ${day(x.date)}</span></a><button type="button" data-s="${esc(x.id)}" aria-pressed="${saved.has(x.id)}" aria-label="Save ${esc(x.title)}">${heart}</button></div>`}
+ $('wall').innerHTML=list.length?C.map(c=>`<div>${c[1]}</div>`).join(''):`<p class="none">${k==='saved-items'&&!saved.size?'Nothing saved yet. Tap the heart on any photo to keep it here.':'No articles match. Try another room, source or search word.'}</p>`;
+ $('more').hidden=list.length<=shown;
+}
+function reset(){shown=40;draw()}
+$('q').addEventListener('input',reset);$('room').addEventListener('change',reset);$('src').addEventListener('change',reset);
+$('more').addEventListener('click',()=>{shown+=40;draw()});
+$('saved').addEventListener('click',()=>location.hash=kind()==='saved-items'?'all':'saved-items');
+$('wall').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;const i=b.dataset.s,on=!saved.has(i);on?saved.add(i):saved.delete(i);
+ b.setAttribute('aria-pressed',on);$('saved').textContent=`Saved ${saved.size||''}`;try{localStorage.setItem('oh-saved',JSON.stringify([...saved]))}catch{}});
+addEventListener('hashchange',reset);
+addEventListener('resize',()=>{const c=innerWidth<680?2:innerWidth<1000?3:innerWidth<1300?4:5;if(all.length&&c!==cols)draw()});
+fetch('items.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
+ all=d;const srcs=[...new Set(d.map(x=>x.source))].sort();
+ const opt=(t,a)=>`<option value="">${t}</option>`+a.map(x=>`<option>${esc(x)}</option>`).join('');
+ $('room').innerHTML=opt('Any room',['Kitchen','Bathroom','Living room','Bedroom','Dining room','Outdoor'].filter(r=>d.some(x=>x.rooms.includes(r))));$('src').innerHTML=opt('All sources',srcs);
+ const L=[],used=new Set;for(const x of d)if(['Makeovers','Home tours','DIY'].includes(x.kind)&&x.w>=600&&!used.has(x.source)&&L.length<5){L.push(x);used.add(x.source)}
+ for(const x of d)if(L.length<5&&!L.includes(x)&&x.w>=600)L.push(x);
+ window.leadIds=new Set(L.map(x=>x.id));
+ $('lead').innerHTML=L.map(x=>`<a ${link(x)}><img src="img/${esc(x.id)}.jpg" alt=""><div><b>${esc(x.title)}</b><span>${esc(x.source)}, ${day(x.date)}</span></div></a>`).join('');
+ $('srcs').innerHTML='Collected from '+srcs.map(s=>{const u=new URL(d.find(x=>x.source===s).url);return `<a href="${esc(u.origin)}" target="_blank" rel="noopener">${esc(s)}</a>`}).join('');
+ draw();
+}).catch(()=>{$('n').textContent='The articles didn’t load. Refresh the page to try again.'});
+}
+</script></body></html>

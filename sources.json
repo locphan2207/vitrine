@@ -1,0 +1,42 @@
+[
+ {
+  "name": "Apartment Therapy",
+  "feed": "https://www.apartmenttherapy.com/main.rss",
+  "pages": 1
+ },
+ {
+  "name": "Remodelista",
+  "feed": "https://www.remodelista.com/feed/",
+  "pages": 2,
+  "max": 50
+ },
+ {
+  "name": "Design Milk",
+  "feed": "https://design-milk.com/category/interior-design/feed/",
+  "pages": 3
+ },
+ {
+  "name": "Dezeen",
+  "feed": "https://www.dezeen.com/interiors/feed/",
+  "pages": 2,
+  "only": [
+   "Residential architecture and interiors",
+   "Renovations",
+   "Apartments",
+   "Furniture",
+   "Houses",
+   "Kitchens",
+   "Bathrooms",
+   "Living rooms",
+   "Bedrooms"
+  ]
+ },
+ {
+  "name": "Addicted 2 Decorating",
+  "feed": "https://www.addicted2decorating.com/feed",
+  "pages": 4,
+  "default": "DIY",
+  "max": 16,
+  "title_only": "how to|diy|finished|makeover|how i|easy|is up|assembled|freshly painted|coming together|marbled|landscape painting for|right decision"
+ }
+]
