@@ -40,9 +40,11 @@ flowchart TD
 ### Which stories are shown
 
 **The rule: stories from a site whose rules ask for permission first aren't shown until that site says yes.**
-This is the recommended default. The owner has seen it but hasn't confirmed it.
+The owner confirmed it on 29 December 2026. What each site's rules say is in [`sources.md`](sources.md).
 
-| Site | Articles | Photos | Today |
+Today's 132 articles:
+
+| Site | Articles | Photos | Status |
 |---|---|---|---|
 | Design Milk | 23 | 39 | Shown |
 | Addicted 2 Decorating | 16 | 18 | Shown |
@@ -56,6 +58,8 @@ This is the recommended default. The owner has seen it but hasn't confirmed it.
   have the same form as the ones in `site/`.
 - `held/sites.json` records each site's status: shown or held, why, and the date. Permission emails stay with
   the owner, never on GitHub.
+- New stories come only from the five sites in `sources.md`, all shown. Remodelista, Dezeen and Apartment
+  Therapy are no longer collected; the articles we have from them stay held.
 - A new source starts as held until someone has read its rules. Finding no rule isn't a yes, only a lower risk.
 
 **When a site says yes:** note it in `sites.json`, copy its photos from `held/img/` to `site/img/`, add its stories
@@ -70,7 +74,8 @@ files, not public, for the 90 days under "Undo".
 ### Collecting job
 
 - One Cloud Run job runs `collect.py`, started [once a day by Cloud Scheduler](https://docs.cloud.google.com/run/docs/execute/jobs-on-schedule).
-  Daily, because one feed held only 3.4 days of posts when checked.
+  Daily was chosen when Apartment Therapy's feed held only 3.4 days of posts. It is no longer collected, and the
+  five feeds now each reach back 27 days or more, so weekly would also work. Decide before building.
 - Each run writes a new folder in the waiting bucket, named by date and run. Photos go first and the
   folder's `items.json` goes last. **A folder without `items.json` is unfinished and is ignored.**
 - The job can't replace or delete files and can't write to the live bucket, so a broken or repeated run
@@ -92,7 +97,8 @@ Once a week, in a Claude session:
 
 1. Read the finished waiting folders. Leave out IDs already in `site/items.json`, `held/items.json` or
    `rejected.json`.
-2. Check photos, headlines, rooms and topics, and show the owner the picks in the chat, marked "shown" or
+2. Check photos, headlines, rooms and topics, write a headline for any story marked
+   "[Write our own headline]", and show the owner the picks in the chat, marked "shown" or
    "held" by their site's status in `held/sites.json`.
 3. After the owner's OK, copy the photos first: to `site/img/` for shown sites, to `held/img/` for held ones.
 4. Then replace the matching `items.json`, [only if it hasn't changed since it was read](https://docs.cloud.google.com/storage/docs/request-preconditions).
@@ -260,7 +266,9 @@ Nothing below starts before the owner's OK.
    existing Google Cloud account and links it to the billing account already there. It sets up the buckets,
    identities, timer, alerts and spend stop, connects GitHub, saves the reviewer's key and tests it all. It
    touches no other project, and stops only for passwords and codes, or for a card if none is on file.
-3. Move the stories in, split into shown and held, and check every file.
+3. Move the stories in, split into shown and held, and check every file. Then, before the website opens to
+   anyone, write our own headlines for the 16 Addicted 2 Decorating stories: they still use the site's, and its
+   rules forbid copying its text. New ones arrive as "[Write our own headline]", to be written at review.
 4. Check, without signing in to anything:
    - the page, `items.json` and a shown photo open;
    - `items.json` has no story from a held site;
@@ -295,7 +303,8 @@ Permission requests can go out at any time. The website doesn't wait for the ans
   need that. It can pass visitors on to Cloud Run instead, which only adds a part. Nothing here needs accounts
   or a database. Worth another look if visitors get accounts or saved articles.
 - **Photos inside the website's build:** every weekly review would mean rebuilding the site.
-- **Collecting weekly:** would miss about half of the busiest feed's posts.
+- **Collecting weekly:** would have missed about half of Apartment Therapy's posts. That reason went away with
+  the new source list; see "Collecting job".
 - **Review on a private page where the owner approves each story:** needs no key, but is a weekly chore for
   the owner and more to build. It is the fallback if the reviewer's key can't be saved.
 - **GitHub Actions sending code to Google:** possible [without a stored key](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines),
@@ -309,12 +318,12 @@ Permission requests can go out at any time. The website doesn't wait for the ans
 - Whether the owner's Claude settings offer the type "GCP access token (with Service Account Key)".
   [Claude's documentation](https://claude.com/docs/claude-tag/admins/add-connections) lists it, but
   [some account roles get a shorter form](https://code.claude.com/docs/en/cloud-environments#add-network-secrets).
-- **The rule for held stories.** It is the recommended default until the owner confirms it.
 - The rules of Dezeen and Apartment Therapy were seen only in search results, because both refuse automated
   readers.
 - **Addicted 2 Decorating's 16 stories may need a yes too.** [Its rules](https://www.addicted2decorating.com/terms-conditions)
   allow its own photos with a credit and link, but not edited or altered without written approval. We resize
-  photos, and the page crops some. Ask, and hold them if the answer is no.
+  photos, and the page crops some. Ask, and hold them if the answer is no. They also forbid copying its text,
+  and all 16 headlines are the site's own; see step 3 of the build order.
 - Which address the takedown contact uses. The owner chooses it at build time.
 - That the existing billing account is a paid one, not a trial, with a card on file. It very likely is.
 - Whether the spend cap counts data sent to visitors, the biggest public cost.
