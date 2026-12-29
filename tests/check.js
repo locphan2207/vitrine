@@ -74,6 +74,27 @@ async function checkStories(b, url, name, list, page) {
   }));
 }
 
+// A story's own `focus` decides its crop; anything but a number from 0 to 100 leaves it to the page's FOCUS list.
+async function checkFocus(b, url, name, table) {
+  const values = [0, -1, 100, 101, 33.5, '40', null, true], want = {};
+  const list = [...items].sort((x, y) => (y.id in table) - (x.id in table)).map((x, i) => {
+    const focus = values[i % values.length];
+    want[x.id] = [0, 100, 33.5].includes(focus) ? focus : table[x.id] ?? 50;
+    return { ...x, focus };
+  });
+  cases[name] = { body: JSON.stringify(list) };
+  const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+  p.on('pageerror', e => bad.push(`${name}: ${e.message}`));
+  await p.goto(`${url}${name}/`); await p.waitForSelector('#app a img');
+  for (let i = 0; i < 50 && await p.locator('.more').first().isVisible().catch(() => false); i++) await p.locator('.more').first().click();
+  const got = await p.evaluate(() => [...document.querySelectorAll('#app a[target] img')].map(i =>
+    [i.getAttribute('src').replace(/^img\/|(-big)?\.jpg$/g, ''), parseFloat(getComputedStyle(i).objectPosition)]));
+  const wrong = got.filter(([id, x]) => x !== want[id]);
+  console.log(name, 390, JSON.stringify({ photos: got.length, wrong: wrong.length }));
+  if (!got.length || wrong.length) bad.push(`${name}: wrong crop, or none, on ${wrong.map(([id, x]) => `${id} (${x}%, expected ${want[id]}%)`)}`);
+  await p.close();
+}
+
 async function checkMessage(b, url, name, text) {
   for (const [width, height] of SIZES) {
     const p = await b.newPage({ viewport: { width, height } });
@@ -92,7 +113,7 @@ server.listen(0, async () => {
   const b = await chromium.launch(), url = `http://localhost:${server.address().port}/`;
   try {
     const p = await b.newPage(); await p.goto(url + 'given/');
-    const page = await p.evaluate(() => ({ rooms: Object.keys(ROOMS), picks: Object.values(ROOMS), min: MIN_STORIES, contact: CONTACT })); await p.close();
+    const page = await p.evaluate(() => ({ rooms: Object.keys(ROOMS), picks: Object.values(ROOMS), min: MIN_STORIES, contact: CONTACT, focus: FOCUS })); await p.close();
     contactLink = `mailto:${page.contact.replace('+', '%2B')}?subject=Take%20down%20a%20story ${page.contact}`;
     const lists = { given: items }, count = n => items.filter(x => x.rooms.includes(n)).length;
     // Take the smallest open room to one story below the limit.
@@ -101,6 +122,7 @@ server.listen(0, async () => {
     else bad.push(`no room has ${page.min} stories, so the below-limit case can't be checked`);
     lists['picks-gone'] = items.filter(x => !page.picks.includes(x.id));
     for (const n in lists) { cases[n] = { body: JSON.stringify(lists[n]) }; if (lists[n].length) await checkStories(b, url, n, lists[n], page); }
+    await checkFocus(b, url, 'own-focus', page.focus);
     Object.assign(cases, { 'no-items': { status: 404, body: '' }, 'empty-list': { body: '[]' }, 'server-error': { status: 500, body: '' }, 'broken-json': { body: '[{' } });
     for (const n of ['no-items', 'empty-list']) await checkMessage(b, url, n, 'Vitrine opens soon');
     for (const n of ['server-error', 'broken-json']) await checkMessage(b, url, n, 'The stories didn’t load');

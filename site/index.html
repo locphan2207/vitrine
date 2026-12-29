@@ -51,6 +51,7 @@ const MIN_STORIES=3;
 // Each room's door photo. If that story is ever removed, the room's newest one with a large photo takes its place.
 const ROOMS={Kitchen:'a9d4834885','Living room':'28f3c58206','Dining room':'20096c5128',Bathroom:'09270bbf74',Bedroom:'8b5881f34f',Outdoor:'eb5b1f43ee'};
 // Phones show only a narrow upright slice of a wide photo. How far across to take it, in %, where the middle misses the subject.
+// A story's own `focus` in items.json, a number from 0 to 100, comes before this list.
 const FOCUS={'9ec4af9b76':10,e4d982e0cf:72,'6de9cb330a':29,f134050f2d:29,'5a2cde25f3':70,eb5b1f43ee:26,'5065d7a499':22,'601dff0668':95,'9eda293f0f':88,'24137ee72e':72,'5874478386':87,'9b6eca3a23':90,e4ce70d17e:62};
 const slug=n=>n.toLowerCase().replace(' ','-'),PAGE=21,NOW=new Date().getFullYear();
 let all=[],topic='All',shown=PAGE;
@@ -58,7 +59,8 @@ const day=d=>new Date(d+'T12:00').toLocaleDateString('en-US',{month:'short',day:
 // Drop series names and trailing asides so headlines stay short; hovering shows the full title.
 const short=t=>{t=t.replace(/^(Kitchen of the Week|Remodelista Reconnaissance|10 Easy Pieces|Current Obsessions|The Editors’ Cut|Meanwhile, On Gardenista|Friday Five|In Praise of Wicker|The Forever House|Object of Desire): /,'').replace(/\s*[([].*$/,'').replace(/^(.{34,}?) [—–] .*$/,'$1').trim();return t&&t[0].toUpperCase()+t.slice(1)};
 const by=x=>`${esc(x.source)}, ${day(x.date)}`,head=x=>esc(short(x.title)||x.title);
-const pic=(x,now)=>`<img src="img/${esc(x.id)}${x.b?'-big':''}.jpg" alt="" ${FOCUS[x.id]?`style="--x:${FOCUS[x.id]}%"`:''} ${now?'':'loading="lazy"'}>`;
+const focus=x=>typeof x.focus==='number'&&x.focus>=0&&x.focus<=100?x.focus:FOCUS[x.id]??50;
+const pic=(x,now)=>`<img src="img/${esc(x.id)}${x.b?'-big':''}.jpg" alt="" style="--x:${focus(x)}%" ${now?'':'loading="lazy"'}>`;
 const go=(x,inner,cls='')=>`<a class="${cls}" href="${/^https?:/.test(x.url)?esc(x.url):'#'}" target="_blank" rel="noopener" title="${esc(x.title)}">${inner}</a>`;
 const spread=a=>a.length?`<div class="p">${a.map(x=>go(x,`${pic(x)}<h3>${head(x)}</h3><p>${by(x)}</p>`)).join('')}</div>`:'';
 const full=x=>go(x,`${pic(x)}<div><h2>${head(x)}</h2><p>${by(x)}</p></div>`,'full');
