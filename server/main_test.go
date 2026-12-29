@@ -24,7 +24,7 @@ import (
 const (
 	pageText = "<!DOCTYPE html><title>Vitrine</title>"
 	shown    = "0123456789" // a shown story's id, in the collector's form
-	held     = "abcdef0123" // a held story's id
+	held     = "abcdef0123" // a story that is not shown
 	secret   = "SECRET"     // in every file that must never be served
 )
 
@@ -60,6 +60,7 @@ func standIn(t *testing.T) string {
 		write(t, root+"/held/sites.json", secret)
 		write(t, root+"/held/img/"+held+".jpg", secret)
 		write(t, root+"/rejected.json", secret)
+		write(t, root+"/removed.json", secret)
 	}
 	for _, name := range []string{".env", ".items.json", "items.json.bak", "img/.hidden.jpg", "img/items.json",
 		"img/" + held + ".png", "img/" + held + "-huge.jpg", "img/" + held + ".jpg.bak", "img/ABCDEF0123.jpg",
@@ -174,6 +175,8 @@ func TestEverythingElseIsNotFound(t *testing.T) {
 	for _, path := range []string{
 		// kept back
 		"/held", "/held/", "/held/items.json", "/held/sites.json", "/held/img/" + photo, "/rejected.json", "/sites.json",
+		"/removed.json", "/../removed.json", "/img/../removed.json", "/img/../../removed.json", "/%2e%2e/removed.json", "/..%2fremoved.json",
+		"/%252e%252e/removed.json", `/..\removed.json`, "/removed.json%00.jpg",
 		"/img/" + photo,
 		// folder lists, dotfiles, near misses
 		"/img", "/img/", "/.env", "/.items.json", "/items.json.bak", "/items.json/", "/index.html/", "/ITEMS.JSON", "/favicon.ico",
