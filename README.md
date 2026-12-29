@@ -29,8 +29,11 @@ environment variable. Never save the token in this repository.
 - `site/`: the website (one page, the story lists and the pictures)
 - `channels.txt`: Instagram creators to follow, one per line
 - `picks.json`: videos checked by hand, with clear headlines and picture crops
+- `tests/check.js`: opens every page in a browser and checks it
+- `AGENTS.md`: project rules, and how Instagram access works
+- `.agents/skills/team-lead/`: how the lead session hands out and reviews work (`/team-lead`)
 - `design-options/`, `index-photo-wall.html`: earlier designs, kept for reference
 
-## Before making this public
+## Photos and headlines
 
-Photos and headlines belong to the sites and creators they come from. Check the photo rights first.
+They belong to the sites and creators they come from, and each story links to its original.
