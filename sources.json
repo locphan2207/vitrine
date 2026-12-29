@@ -1,14 +1,8 @@
 [
  {
-  "name": "Apartment Therapy",
-  "feed": "https://www.apartmenttherapy.com/main.rss",
+  "name": "My Scandinavian Home",
+  "feed": "https://www.myscandinavianhome.com/feeds/posts/default?alt=rss",
   "pages": 1
- },
- {
-  "name": "Remodelista",
-  "feed": "https://www.remodelista.com/feed/",
-  "pages": 2,
-  "max": 50
  },
  {
   "name": "Design Milk",
@@ -16,20 +10,10 @@
   "pages": 3
  },
  {
-  "name": "Dezeen",
-  "feed": "https://www.dezeen.com/interiors/feed/",
-  "pages": 2,
-  "only": [
-   "Residential architecture and interiors",
-   "Renovations",
-   "Apartments",
-   "Furniture",
-   "Houses",
-   "Kitchens",
-   "Bathrooms",
-   "Living rooms",
-   "Bedrooms"
-  ]
+  "name": "Design Milk",
+  "feed": "https://design-milk.com/category/architecture/feed/",
+  "pages": 3,
+  "title_only": "\\bhomes?\\b|house|cottage|cabin|apartment|residence|villa|\\bloft\\b|retreat|renovat"
  },
  {
   "name": "Addicted 2 Decorating",
@@ -37,6 +21,20 @@
   "pages": 4,
   "default": "DIY",
   "max": 16,
+  "own_headline": true,
   "title_only": "how to|diy|finished|makeover|how i|easy|is up|assembled|freshly painted|coming together|marbled|landscape painting for|right decision"
+ },
+ {
+  "name": "Coco Lapine Design",
+  "feed": "https://cocolapinedesign.com/feed/",
+  "pages": 3
+ },
+ {
+  "name": "The Design Chaser",
+  "feed": "https://www.thedesignchaser.com/feeds/posts/default?alt=rss",
+  "pages": 1,
+  "only": [
+   "Homes to Inspire"
+  ]
  }
 ]

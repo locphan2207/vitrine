@@ -13,6 +13,8 @@ if (!Array.isArray(items) || !items.length) {
   console.log(`FAILED\nNo stories to check: ${CONTENT} needs an items.json with stories, and an img folder with their photos. See "Stories and photos" in AGENTS.md.`);
   process.exit(1);
 }
+// collect.py saves this in place of a headline we may not copy.
+for (const x of items) if (x.title.startsWith('[Write our own')) bad.push(`no headline yet: ${x.id} ${x.url}`);
 const server = http.createServer((q, r) => {
   const u = q.url.split('?')[0].replace(/\/$/, '/index.html');
   const f = path.join(u === '/items.json' || u.startsWith('/img/') ? CONTENT : SITE, u);
