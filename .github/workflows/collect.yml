@@ -23,15 +23,6 @@ jobs:
       - run: pip install pillow
       - name: Collect articles
         run: python3 collect.py
-      - name: Collect Instagram videos
-        env:
-          INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
-        run: |
-          if [ -z "$INSTAGRAM_TOKEN" ]; then
-            echo "::error::The INSTAGRAM_TOKEN secret is missing. Add it under Settings, Secrets and variables, Actions."
-            exit 1
-          fi
-          python3 instagram.py
       - name: Save new stories to a branch
         run: |
           git add site

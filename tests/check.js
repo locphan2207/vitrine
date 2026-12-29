@@ -24,7 +24,7 @@ server.listen(0, async () => {
       const s = await p.evaluate(async () => {
         const im = [...document.images]; im.forEach(i => i.loading = 'eager');
         await Promise.all(im.map(i => i.decode().catch(() => 0)));
-        return { stories: document.querySelectorAll('#app a[target]').length, videos: document.querySelectorAll('#app a.v').length,
+        return { stories: document.querySelectorAll('#app a[target]').length,
           broken: im.filter(i => !i.naturalWidth).length, sideways: document.documentElement.scrollWidth - innerWidth };
       });
       console.log(width, name, JSON.stringify(s));

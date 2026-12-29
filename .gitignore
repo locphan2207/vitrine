@@ -2,4 +2,3 @@ __pycache__/
 *.pyc
 run.log
 .env*
-!.env.example
