@@ -57,8 +57,9 @@ section in one line, so the next lead reads it.
   the repo, a PR, or a published page.
 - **No visual change without browser proof.** Any change to `site/index.html` must pass
   `node tests/check.js` and include desktop + phone screenshots on an Artifact page before merging.
-- **No new stories without someone looking at them.** A PR that adds articles includes a
-  contact sheet of the pictures with their headlines. Off-topic stories, ads, wrong rooms and loud
+- **No new stories without someone looking at them.** They never arrive as a branch or
+  a PR: reviewing happens outside GitHub, on a private Artifact page with a contact sheet of the
+  pictures and their headlines. Off-topic stories, ads, wrong rooms and loud
   lettering are fixed or left out first.
 - **No collector change without a real run.** A PR touching `collect.py` shows the
   output of a run, and confirms stories already collected were kept.
@@ -78,7 +79,8 @@ section in one line, so the next lead reads it.
   merged needs `main` merged into its branch (never a rebase) and its checks rerun first.
 - **Archive each task session** once its PR has merged and `get_session` says it is idle.
 - **Hard rules travel into every brief:** real photos only, never generated ones; the
-  magazine look, not a photo wall; articles only, no videos; every story
+  magazine look, not a photo wall; articles only, no videos; GitHub holds
+  code only, with no stories or photos; every story
   links to its original; no scraping; no tokens or `.env*` files committed; and no model names or
   AI attribution in commits, PRs, or published pages.
 
@@ -100,7 +102,7 @@ tests), when they need different models, or when one is large or risky.
 
 **Keep items together when** they edit the same lines or one depends on the other's output.
 Two sessions editing `site/index.html`, or two running the collector, produce conflicting PRs:
-the collector rewrites `items.json`. A shared doc such as `AGENTS.md` is not a reason to serialise: each session updates its own
+the collector rewrites `content/items.json`. A shared doc such as `AGENTS.md` is not a reason to serialise: each session updates its own
 section and merges `origin/main` before opening its PR.
 
 **How:**
@@ -130,8 +132,8 @@ everything:
 - **How to verify, by kind of task** (don't ask for more than the task needs):
   - page or design: `node tests/check.js <folder>` passes, and desktop + phone screenshots are on a
     private Artifact page;
-  - articles: the collector's output, a contact sheet of new pictures with headlines, rooms
-    and topics, and `node tests/check.js`;
+  - articles: no PR. The collector's output, a contact sheet of new pictures with headlines, rooms
+    and topics on a private Artifact page, and `node tests/check.js`;
   - collectors: a real run plus proof that existing stories were kept;
   - docs or skills only: no build or browser run.
 - **Git:** the branch and its base. Commits are authored as `Loc Phan <locphan2207@gmail.com>`,
@@ -158,6 +160,7 @@ The dev session owns verification. Its report is a claim, so check what backs it
 re-running the build or browser suite yourself:
 
 1. Read the whole diff. Check it against `AGENTS.md`: the hard rules, no `.env*`/secrets,
+   no stories or photos,
    no invented headlines, no model names, no attribution trailers, and docs updated
    to match the code.
 2. Check the evidence: the `tests/check.js` output, the collector's output, and the
@@ -174,22 +177,26 @@ re-running the build or browser suite yourself:
 
 Collection isn't scheduled yet; someone has to run it. For each round, one dev session:
 
-1. starts `gh workflow run collect.yml`, which runs the collector on GitHub, and checks out
-   the `new-stories-…` branch it makes;
-2. reviews what's new by looking at it, corrects rooms and topics, and leaves
+1. copies the stories and photos from the owner's private preview into `content/`, which git ignores;
+2. runs `python3 collect.py`;
+3. reviews what's new by looking at it, corrects rooms and topics, and leaves
    out ads and off-topic stories;
-3. opens a PR with the contact sheet.
+4. puts the contact sheet on a private Artifact page and reports the link. No branch and no PR.
 
-Scheduling needs the owner's go-ahead: it is a `schedule` line in the workflow. Scheduled
-stories go to a branch for review, never straight to `main`.
+Once you've reviewed it, the session adds the new stories to the private preview. That is their only
+saved copy until Google Cloud Storage is set up.
+
+Scheduling needs the owner's go-ahead, and somewhere to run and save to. Neither exists yet.
 
 ## Deploying
 
 **The site isn't hosted anywhere yet.** Until it is, the owner sees it on their private Artifact page.
 
 - **Plan hosting and scheduled collection together**, so the proposal says where each one runs.
+  Stories and photos belong in Google Cloud Storage. The plan for it isn't approved yet, and nothing is built.
 - Choosing a host is the owner's decision. Bring a short recommendation as an Artifact. The site is
-  static, so it needs a host for the `site/` folder and nothing else: no server, database or key.
+  static, so it needs a host for the `site/` folder, with `items.json` and `img/` served from storage at the
+  same address. No server or database.
 - **Raise photo rights before the first public deploy.** The photos belong to other sites.
   Offer the real options: ask permission, show smaller pictures with a link, or keep the site private.
 - Also check the name "Vitrine" for a free web address and existing trademarks. Nobody has yet.

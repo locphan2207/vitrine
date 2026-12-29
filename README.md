@@ -5,7 +5,11 @@ blogs, mixed in the same layouts. Every story links to its original.
 
 ## See it
 
+The stories and photos aren't in this repository, which holds code only. Put them in a `content/` folder
+first: `content/items.json` and `content/img/`. Git ignores that folder. Then link them next to the page:
+
 ```bash
+ln -s ../content/items.json ../content/img site/
 cd site && python3 -m http.server 8000
 ```
 
@@ -19,14 +23,15 @@ Needs Python 3 and Pillow (`pip install pillow`).
 python3 collect.py
 ```
 
-It adds new articles from the feeds in `sources.json`. On GitHub, the *Collect new stories* workflow
-does the same and puts what's new on its own branch to review.
+It adds new articles from the feeds in `sources.json` to `content/`. Set `CONTENT_DIR` to use another
+folder.
 
 ## Files
 
-- `site/`: the website (one page, the story lists and the pictures)
+- `site/`: the website, one page
+- `content/`: the stories and photos, on your computer only
 - `sources.json`: the feeds to read
-- `tests/check.js`: opens every page in a browser and checks it
+- `tests/check.js`: opens every page in a browser and checks it, using the stories in `content/`
 - `AGENTS.md`: project rules
 - `.agents/skills/team-lead/`: how the lead session hands out and reviews work (`/team-lead`)
 - `design-options/`, `index-photo-wall.html`: earlier designs, kept for reference

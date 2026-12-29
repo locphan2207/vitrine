@@ -1,12 +1,21 @@
 // Opens every page at desktop and phone size and fails on script errors, missing files,
 // broken pictures or sideways scrolling. Run: node tests/check.js [folder for screenshots]
+// The page comes from site/, the stories and photos from content/ (or the folder in CONTENT_DIR).
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
-const SITE = path.join(__dirname, '../site'), OUT = process.argv[2];
+const ROOT = path.join(__dirname, '..'), SITE = path.join(ROOT, 'site'), OUT = process.argv[2];
+const CONTENT = path.resolve(ROOT, process.env.CONTENT_DIR || 'content');
 const TYPE = { '.html': 'text/html', '.json': 'application/json', '.jpg': 'image/jpeg' };
 const PAGES = ['home', 'kitchen', 'living-room', 'dining-room', 'bathroom', 'bedroom', 'outdoor'];
 const bad = [];
+let items;
+try { items = JSON.parse(fs.readFileSync(path.join(CONTENT, 'items.json'))); } catch (e) { console.log(e.message); }
+if (!Array.isArray(items) || !items.length) {
+  console.log(`FAILED\nNo stories to check: ${CONTENT} needs an items.json with stories, and an img folder with their photos. See "Stories and photos" in AGENTS.md.`);
+  process.exit(1);
+}
 const server = http.createServer((q, r) => {
-  const f = path.join(SITE, q.url.split('?')[0].replace(/\/$/, '/index.html'));
+  const u = q.url.split('?')[0].replace(/\/$/, '/index.html');
+  const f = path.join(u === '/items.json' || u.startsWith('/img/') ? CONTENT : SITE, u);
   fs.readFile(f, (e, d) => {
     if (e) { if (!q.url.includes('favicon')) bad.push('missing ' + q.url); r.writeHead(404); return r.end(); }
     r.setHeader('content-type', TYPE[path.extname(f)] || 'text/plain'); r.end(d);

@@ -25,6 +25,8 @@ for displaying a collection.
 - **Collect only through allowed routes:** a site's own feed. No scraping, no getting around a
   site that refuses.
 - **Headlines must be true.** They say what the article and its photo show, nothing more.
+- **GitHub holds code only.** Stories and photos never go in the repository; their home is Google Cloud
+  Storage. That storage isn't set up yet, see "Stories and photos".
 - **No secrets in the repository, which is public.** No tokens, `.env` files, account IDs or private links.
 - Commits are authored as `Loc Phan <locphan2207@gmail.com>`, with no `Co-Authored-By` or
   `Claude-Session` lines and no model names, in commits, PRs or anything published.
@@ -33,20 +35,35 @@ for displaying a collection.
 
 | Part | What it is |
 |---|---|
-| `site/` | The whole website: `index.html` (page, styles and script in one file), `items.json`, `img/`. No build step |
-| `collect.py` | Reads the feeds in `sources.json`, adds new articles to `items.json`, saves a small and a large photo |
-| `.github/workflows/collect.yml` | Runs `collect.py` on GitHub, started by hand or by a tool (`gh workflow run collect.yml`) |
+| `site/index.html` | The whole website: page, styles and script in one file. No build step. It asks for `items.json` and `img/…` next to itself |
+| `content/` | The stories, `items.json`, and their photos, `img/`. Ignored by git, so a fresh copy of the repository doesn't have it |
+| `collect.py` | Reads the feeds in `sources.json`, adds new articles to `content/items.json`, saves a small and a large photo |
 | `tests/check.js` | Browser check of every page at desktop and phone size |
-| `design-options/`, `index-photo-wall.html` | Earlier designs, for reference only |
+| `design-options/`, `index-photo-wall.html` | Earlier designs, for reference only. Their preview pictures aren't in the repository |
 
 ```bash
 python3 collect.py                  # new articles (needs Pillow)
-node tests/check.js /tmp/shots      # needs Playwright; the folder must exist
+node tests/check.js /tmp/shots      # needs Playwright, content/ and an existing folder
 ```
 
 - Rooms and topics for new articles are guessed from headlines and tags. The first 132 were corrected
   by looking at the photos, so check new ones.
-- A run on GitHub puts what's new on a `new-stories-…` branch. Review it, then open a PR.
+- Nothing collects on its own. A person or a tool runs `collect.py`, and new stories are reviewed outside
+  GitHub, never as a branch or a PR.
+
+## Stories and photos
+
+- **Google Cloud Storage isn't set up yet.** Until it is, the copy is in the owner's private preview (see
+  Known limits).
+- To run anything locally, save the preview's `items.json` and `img/` into `content/`. Leave out
+  `instagram.json` and the `ig-` pictures, which are the old videos.
+- `collect.py` and `tests/check.js` use `content/`. Set `CONTENT_DIR` to use another folder instead.
+- To open the page yourself, link the content next to it. Git ignores the links:
+
+```bash
+ln -s ../content/items.json ../content/img site/
+cd site && python3 -m http.server 8000
+```
 
 ## No Instagram videos
 
