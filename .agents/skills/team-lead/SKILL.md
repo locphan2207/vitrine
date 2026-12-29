@@ -195,11 +195,13 @@ Scheduling needs the owner's go-ahead, and somewhere to run and save to. Neither
 - **Plan hosting and scheduled collection together**, so the proposal says where each one runs.
   Stories and photos belong in Google Cloud Storage. The plan for it isn't approved yet, and nothing is built.
   The design is in `docs/infrastructure.md`.
-- Choosing a host is the owner's decision. Bring a short recommendation as an Artifact. The site is
-  static, so it needs a host for the `site/` folder, with `items.json` and `img/` served from storage at the
-  same address. No server or database.
-- **Raise photo rights before the first public deploy.** The photos belong to other sites.
-  Offer the real options: ask permission, show smaller pictures with a link, or keep the site private.
+- Choosing a host is the owner's decision. Bring a short recommendation as an Artifact. The design is
+  a public website with no login: a small web server for the page, with `items.json` and `img/` served from storage
+  at the same address. No database.
+- **Check photo rights before every public deploy.** The photos belong to other sites. Stories from a site
+  whose rules ask for permission first aren't shown until that site says yes; they stay in storage the website
+  can't serve. This is the recommended default, and the owner hasn't confirmed it yet. If a site asks us to take
+  its stories down, do it straight away.
 - Also check the name "Vitrine" for a free web address and existing trademarks. Nobody has yet.
 - Once there is a host: deploy only from clean, up-to-date `main`, only the `site/` folder, by a dev
   session that then opens the live address on desktop and phone sizes and reports it. Never from a
