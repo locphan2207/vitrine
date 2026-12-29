@@ -35,10 +35,10 @@ for displaying a collection.
 
 | Part | What it is |
 |---|---|
-| `site/index.html` | The whole website: page, styles and script in one file. No build step. It asks for `items.json` and `img/…` next to itself |
+| `site/index.html` | The whole website: page, styles and script in one file. No build step. It asks for `items.json` and `img/…` next to itself. Named values at the top of its script set the takedown contact (`CONTACT`, still a placeholder), the fewest stories a room needs (`MIN_STORIES`), each room's door photo (`ROOMS`) and which part of a photo phones show (`FOCUS`) |
 | `content/` | The stories, `items.json`, and their photos, `img/`. Ignored by git, so a fresh copy of the repository doesn't have it |
 | `collect.py` | Reads the feeds in `sources.json`, adds new articles to `content/items.json`, saves a small and a large photo |
-| `tests/check.js` | Browser check of every page at desktop and phone size |
+| `tests/check.js` | Browser check of every page at desktop and phone size, and of a room with too few stories, no stories and failed loading |
 | `docs/sources.md` | The sites we collect from, the ones to ask first, and the ones turned down, with why |
 | `docs/infrastructure.md` | The design for running Vitrine in Google Cloud. Not approved or built yet |
 | `design-options/`, `index-photo-wall.html` | Earlier designs, for reference only. Their preview pictures aren't in the repository |
