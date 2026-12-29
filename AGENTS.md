@@ -69,7 +69,10 @@ node tests/check.js /tmp/shots      # needs Playwright; the folder must exist
   collectors and puts what's new on a `new-stories-…` branch. Review it, then open a PR.
 - To run `instagram.py` elsewhere, put a token in a private `.env` file (copy `.env.example`; git
   ignores it), or in a Claude cloud session use a network secret for `graph.facebook.com`.
-- Never print a token, commit it, or ask for it in chat. The owner chose not to use Google Cloud for it.
+- Never print a token, commit it, or ask for it in chat.
+- **GitHub is a temporary home for the token.** The owner plans to move it to Google Cloud once the
+  project's infrastructure is decided. GitHub can't show a saved token, so moving means making a new
+  one in Meta, then cancelling the old one and deleting the GitHub secret.
 - `me/accounts` returning an empty list means the token can't see the Page, not that the code is broken.
 - Cover pictures come from `scontent-*.cdninstagram.com`. The exact host varies, so a new one may have
   to be allowed in the environment.

@@ -193,6 +193,8 @@ stories go to a branch for review, never straight to `main`.
 
 **The site isn't hosted anywhere yet.** Until it is, the owner sees it on their private Artifact page.
 
+- **Plan hosting, the Meta token and scheduled collection together.** The token sits in GitHub for now
+  and moves to Google Cloud once the setup is clear, so the proposal should say where each one lives.
 - Choosing a host is the owner's decision. Bring a short recommendation as an Artifact. The site is
   static, so it needs a host for the `site/` folder and nothing else: no server, database or key.
 - **Raise photo rights before the first public deploy.** The photos belong to other sites and creators.
