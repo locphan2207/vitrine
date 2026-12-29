@@ -39,6 +39,7 @@ for displaying a collection.
 | `content/` | The stories, `items.json`, and their photos, `img/`. Ignored by git, so a fresh copy of the repository doesn't have it |
 | `collect.py` | Reads the feeds in `sources.json`, adds new articles to `content/items.json`, saves a small and a large photo |
 | `tests/check.js` | Browser check of every page at desktop and phone size |
+| `server/` | The small web server that will run the public website. It sends the page, `items.json`, `robots.txt` and photos, and answers "not found" to everything else |
 | `docs/sources.md` | The sites we collect from, the ones to ask first, and the ones turned down, with why |
 | `docs/infrastructure.md` | The design for running Vitrine in Google Cloud. Not approved or built yet |
 | `design-options/`, `index-photo-wall.html` | Earlier designs, for reference only. Their preview pictures aren't in the repository |
@@ -46,6 +47,9 @@ for displaying a collection.
 ```bash
 python3 collect.py                  # new articles (needs Pillow)
 node tests/check.js /tmp/shots      # needs Playwright, content/ and an existing folder
+go -C server test .                 # the server's tests (needs Go 1.27)
+STORIES_DIR=../content go -C server run .          # the website at http://localhost:8080
+docker build -f server/Dockerfile -t vitrine .     # the server's image, built from here
 ```
 
 - Rooms and topics for new articles are guessed from headlines and tags. The first 132 were corrected
