@@ -212,6 +212,62 @@ class Publish(ReviewCase):
                 self.assertEqual(self.removed(), [A])
 
 
+class Correct(ReviewCase):
+    def test_changes_only_what_is_named(self):
+        self.show(story(A, focus=20), story(B)); photos = {n: f for n, f in self.fake.files('live').items() if n.endswith('.jpg')}
+        self.ok('correct', A, '--headline', ' Écru, "at last" ', '--yes')
+        self.assertIn("""the headline of 00000000a0 from 'Story 0' to 'Écru, "at last"'""", self.out)
+        self.assertEqual(self.list(), [story(A, focus=20, title='Écru, "at last"'), story(B)])
+        self.ok('correct', A, '--rooms', 'Bedroom', 'Living room', '--topic', 'Home tours', '--focus', '33.5', '--yes')
+        now = story(A, focus=33.5, title='Écru, "at last"', rooms=['Bedroom', 'Living room'], kind='Home tours')
+        self.assertEqual(self.list(), [now, story(B)])
+        self.ok('correct', A, '--rooms', 'none', '--focus', 'none', '--yes'); del now['focus']
+        self.assertEqual(self.list(), [now | dict(rooms=[]), story(B)])
+        self.assertEqual({n: f for n, f in self.fake.files('live').items() if n.endswith('.jpg')}, photos)
+        self.ok('correct', A, '--focus', '0', '--yes'); self.assertEqual(self.list()[0]['focus'], 0); self.ok('check')
+
+    def test_refusals(self):
+        self.show(story(A), removed=[B])
+        for says, args in {'still to be written': ('--headline', collect.TO_WRITE), "topic is 'All'": ('--topic', 'All'), "rooms are ['Attic']": ('--rooms', 'Attic'),
+                           "['none', 'Kitchen']": ('--rooms', 'none', 'Kitchen'), 'focus is 101': ('--focus', '101'), 'focus is -1': ('--focus=-1',)}.items():
+            with self.subTest(says): self.refused('correct', A, *args, '--yes', says=says)
+        self.refused('correct', C, '--focus', '5', '--yes', says=f'{C} is not on the website')
+        self.refused('correct', B, '--focus', '5', '--yes', says=f'{B} was removed')
+        before = self.fake.files('live')
+        for args in ((), ('--headline', ' '), ('--focus', 'left'), ('--focus', 'nan'), ('--rooms',), ('--url', 'https://example.com/x'), ('--source', 'Dezeen'), ('--date', day(1))):
+            with self.subTest(args): self.assertFalse(self.run_it('correct', A, *args, '--yes')); self.assertEqual(self.fake.files('live'), before)
+
+    def moments(self):
+        """Every moment of a correction at which someone else can step in."""
+        self.show(story(A), story(B)); self.ok('correct', A, '--headline', 'Mine', '--yes'); n, self.last_look = self.calls, self.last_read
+        for i in range(n):
+            self.show(story(A), story(B))
+            with self.subTest(i): yield i
+
+    def correct_while(self, i, theirs):
+        good = self.run_it('correct', A, '--headline', 'Mine', '--yes', before={i: theirs}); self.assertFalse(self.before); return good
+
+    def test_someone_changes_another_field_meanwhile(self):
+        for i in self.moments():
+            self.assertTrue(self.correct_while(i, lambda: self.put(ITEMS, [x | dict(focus=9) for x in self.list()])), self.out)
+            self.assertEqual(self.list(), [story(A, focus=9, title='Mine'), story(B, focus=9)])
+
+    def test_someone_changes_the_same_field_meanwhile(self):
+        stopped = 0
+        for i in self.moments():
+            if not self.correct_while(i, lambda: self.put(ITEMS, [story(A, title='Theirs'), story(B)])):
+                stopped += 1; self.assertIn("someone else changed its headline to 'Theirs'", self.out); self.assertEqual(self.list()[0]['title'], 'Theirs')
+        self.assertGreater(stopped, 0)
+
+    def test_someone_removes_the_story_meanwhile(self):
+        def theirs(): self.put(REMOVED, [dict(id=A, date=day(0), reason='asked')]); self.put(ITEMS, [story(B)])
+        for i in self.moments():
+            good = self.correct_while(i, theirs)
+            self.assertEqual(good, i >= self.last_look, self.out)  # after its last look at the lists it can't know
+            if not good: self.assertIn(f'{A} was removed', self.out)
+            self.assertEqual((self.shown(), self.removed()), ([B], [A]))
+
+
 class Remove(ReviewCase):
     def test_turn_down(self):
         self.show(story(D), removed=[E]); self.save(story(A), story(B))
@@ -378,7 +434,7 @@ class Check(ReviewCase):
 
 class EveryCommand(ReviewCase):
     """Every changing command from the same start: A and B shown, C too old, D and E new, and undo of an emptied list."""
-    COMMANDS = {'publish': ('publish', D, E, '--yes'), 'turn-down': ('turn-down', D, '--reason', 'an ad', '--yes'), 'retire': ('retire', '--yes'),
+    COMMANDS = {'publish': ('publish', D, E, '--yes'), 'correct': ('correct', A, '--headline', 'A true one', '--topic', 'DIY', '--rooms', 'none', '--focus', '30', '--yes'), 'turn-down': ('turn-down', D, '--reason', 'an ad', '--yes'), 'retire': ('retire', '--yes'),
                 'take-down': ('take-down', A, B, '--reason', 'asked', '--yes'), 'a site': ('take-down', '--site', 'Design Milk', '--reason', 'asked', '--yes'),
                 'restore': ('restore', ITEMS, '--version', '?', '--yes'), 'restore notes': ('restore', REMOVED, '--version', '?', '--yes'), 'restore photo': ('restore', small(A), '--version', '?', '--yes')}
 

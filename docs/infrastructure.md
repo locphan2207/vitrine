@@ -108,8 +108,10 @@ would change, and does it only with `--yes`. If one stops halfway, run it again.
 
 Changes show on the website within about a minute.
 
-When something has to go or come back:
+When something has to change, go or come back:
 
+- **A wrong headline, topic, room or crop:** `python3 review.py correct ID --headline "…" --yes`. Also `--topic`,
+  `--rooms` and `--focus`; `--rooms none` and `--focus none` clear them.
 - **A story or a whole site:** `python3 review.py take-down ID … --reason "…" --yes`, or `--site "Name"` instead of ids.
   After a site, take it out of `sources.json` too.
 - **A deleted or overwritten file:** `python3 review.py restore site/items.json` lists its versions. Add

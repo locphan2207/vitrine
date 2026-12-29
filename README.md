@@ -36,7 +36,7 @@ Test it with `python3 -m unittest discover tests`.
 - `site/`: the website, one page
 - `content/`: the stories and photos, on your computer only
 - `sources.json`: the feeds to read
-- `review.py`: publishes and removes the stories on the website (`python3 review.py --help`)
+- `review.py`: publishes, corrects and removes the stories on the website (`python3 review.py --help`)
 - `storage.py`: reads and writes the website's storage bucket
 - `docs/sources.md`: why these sites, and which others were turned down
 - `tests/check.js`: opens every page in a browser and checks it, using the stories in `content/`
