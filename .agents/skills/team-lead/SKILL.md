@@ -31,9 +31,14 @@ runs builds or deploys in its own foreground. So:
   or something you cannot undo.
 - **You do not run builds, browser renders, or deploys in your foreground.** The dev session
   runs them and reports the evidence.
-- **Self-check before ending a turn** with an open PR or a running session: did I merge
-  what passed? did every running session get the report-back line? is the batch's one
-  safety-net `send_later` armed? did I ask the owner anything that was mine to decide?
+- **Deploy automatically after merging code.** After merging PRs touching code (`site/`,
+  `server/`, `curator/`, `curate.py`, `collect.py`, `review.py`, `storage.py`, `sources.json`,
+  `cloudbuild.yaml`), start a deploy dev session from clean `main` via `infra/deploy.sh` without
+  waiting to be asked.
+- **Self-check before ending a turn** with an open PR, a fresh merge, or a running session:
+  did I merge what passed? did I start a deploy session if a merged PR touched code? did every
+  running session get the report-back line? is the batch's one safety-net `send_later` armed?
+  did I ask the owner anything that was mine to decide?
 
 When the owner corrects you on something this file already says, add the incident to this
 section in one line, so the next lead reads it.
@@ -113,8 +118,9 @@ section and merges `origin/main` before opening its PR.
    about two hours out, that names every session in the batch.
 3. In each brief, list the files the other sessions own.
 4. Review each PR as it arrives and merge in the order they pass.
-5. Deploy once from `main` after the last PR of the batch has merged (once the site
-   has a host).
+5. Deploy once from clean, up-to-date `main` after the last PR of the batch has merged. In
+   Antigravity (shared workspace), start the deploy session on `main` after feature-branch
+   sessions have finished so the working tree is clean.
 
 Tell the owner how you split the work, and why, when you report that sessions have started.
 
@@ -175,37 +181,41 @@ re-running the build or browser suite yourself:
 
 ## Collecting new stories
 
-Collection isn't scheduled yet; someone has to run it. For each round, one dev session:
+Weekly collection and curation run autonomously in Google Cloud: Cloud Scheduler triggers the
+`vitrine-curator` Cloud Run Job (`curate.py`), which runs `collect.py` against the live Cloud
+Storage bucket, inspects each new photo via Vertex AI, sets rooms, topics, focus, cover, and
+truthful headlines (including any "[Write our own headline]" entries), publishes or turns down
+stories via `review.py`, retires stories older than `MAX_AGE_DAYS`, and verifies the bucket.
 
-1. copies the stories and photos from the owner's private preview into `content/`, which git ignores;
-2. runs `python3 collect.py`;
-3. reviews what's new by looking at it, corrects rooms and topics, leaves
-   out ads and off-topic stories, and writes a headline for any story marked "[Write our own headline]";
-4. puts the contact sheet on a private Artifact page and reports the link. No branch and no PR.
-
-Once you've reviewed it, the session adds the new stories to the private preview. That is their only
-saved copy until Google Cloud Storage is set up.
-
-Scheduling needs the owner's go-ahead, and somewhere to run and save to. Neither exists yet.
+- Never ask the owner to review or approve weekly stories.
+- New stories never go into GitHub, a branch, or a PR; they live only in Google Cloud Storage.
+- For manual fixes, takedowns, or an ad-hoc run outside the weekly schedule, delegate a dev
+  session to run `review.py` or `curate.py` against the live bucket (discovering the project ID
+  and bucket name at runtime via `gcloud`, never committing them) and report the summary.
 
 ## Deploying
 
-**The site isn't hosted anywhere yet.** Until it is, the owner sees it on their private Artifact page.
+Vitrine is live on Google Cloud Run (`us-central1`), backed by Google Cloud Storage for stories
+and photos, with weekly curation running on a Cloud Run Job triggered by Cloud Scheduler. The
+design is in `docs/infrastructure.md`.
 
-- **Plan hosting and scheduled collection together**, so the proposal says where each one runs.
-  Stories and photos belong in Google Cloud Storage. The plan for it isn't approved yet, and nothing is built.
-  The design is in `docs/infrastructure.md`.
-- Choosing a host is the owner's decision. Bring a short recommendation as an Artifact. The design is
-  a public website with no login: a small web server for the page, with `items.json` and `img/` served from storage
-  at the same address. No database.
-- **Check photo rights before every public deploy.** The photos belong to other sites. Stories from a site
-  whose rules ask for permission first aren't shown until that site says yes; they stay in storage the website
-  can't serve. The owner confirmed this on 29 December 2026; the sites are in `docs/sources.md`. If a site
-  asks us to take its stories down, do it straight away.
-- Also check the name "Vitrine" for a free web address and existing trademarks. Nobody has yet.
-- Once there is a host: deploy only from clean, up-to-date `main`, only the `site/` folder, by a dev
-  session that then opens the live address on desktop and phone sizes and reports it. Never from a
-  feature branch. Record the host, the address and the exact command in `AGENTS.md`.
+- **Deploy automatically after merging code to `main`.** Whenever a merged PR touches `site/`,
+  `server/`, `curator/`, `curate.py`, `collect.py`, `review.py`, `storage.py`, `sources.json`,
+  or `cloudbuild.yaml`, delegate a deploy dev session immediately — do not wait for the owner
+  to ask.
+- **Deploy only from clean, up-to-date `main`** matching `origin/main`, never from a feature
+  branch. The deploy dev session:
+  1. checks out `main`, pulls `origin/main`, and confirms the working tree is clean;
+  2. discovers the `Vitrine` project's `PROJECT_ID` at runtime via `gcloud projects list`
+     (never hardcoding or committing project IDs, bucket names, account IDs, or private URLs);
+  3. runs `PROJECT_ID=<id> ./infra/deploy.sh` (which builds and pushes both the website server
+     and curator job images via `cloudbuild.yaml` and updates the Cloud Run service and job);
+  4. verifies the live Cloud Run URL at desktop and phone sizes, and reports the deployed
+     revision and live URL.
+- **Check photo rights before showing any new source.** The photos belong to other sites.
+  Stories from a site whose rules ask for permission first aren't shown until that site says
+  yes; they stay out of the live Cloud Storage bucket. The sites are in `docs/sources.md`. If
+  a site asks us to take its stories down, do it straight away via `review.py`.
 - A change to docs or this skill alone needs no deploy.
 
 ## What the owner has already decided

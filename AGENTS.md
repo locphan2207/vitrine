@@ -26,7 +26,7 @@ for displaying a collection.
   site that refuses.
 - **Headlines must be true.** They say what the article and its photo show, nothing more.
 - **GitHub holds code only.** Stories and photos never go in the repository; their home is Google Cloud
-  Storage. That storage isn't set up yet, see "Stories and photos".
+  Storage (see "Stories and photos").
 - **Google Cloud Storage holds only the stories the website shows.** Stories from a site that asks for permission
   first stay only in the owner's private preview until it says yes.
 - **Never ask the owner to approve stories.** A weekly Cloud Run Job (`curate.py`, triggered by Cloud Scheduler in
@@ -34,7 +34,8 @@ for displaying a collection.
   with zero dependency on Antigravity or the owner's laptop.
 - **Stories are shown for one year.** The weekly run removes any whose article is over 365 days old from the website
   and the bucket. The limit is `MAX_AGE_DAYS` in `collect.py`.
-- **No secrets in the repository, which is public.** No tokens, `.env` files, account IDs or private links.
+- **No secrets in the repository, which is public.** No tokens, `.env*` files, project IDs,
+  bucket names, account IDs, or private URLs.
 - Commits are authored as `Loc Phan <locphan2207@gmail.com>`, with no `Co-Authored-By` or
   `Claude-Session` lines and no model names, in commits, PRs or anything published.
 
@@ -50,11 +51,11 @@ for displaying a collection.
 | `storage.py` | Reads and writes files in Google Cloud Storage, for `collect.py`, `curate.py` and `review.py`. Uses the Cloud Run metadata server inside Cloud Run, or keyless short-lived `reviewer` impersonation locally; holds no static key |
 | `tests/test_*.py`, `tests/fake_storage.py` | Tests of the collector, curator, review tool and storage file, with made-up feeds and local stand-ins for Google's storage and Vertex AI |
 | `tests/check.js` | Browser check of every page at desktop and phone size, and of a room with too few stories, a story's own `focus`, cover selection, no stories and failed loading |
-| `server/` | The small web server that will run the public website. It sends the page, `items.json`, `robots.txt` and photos, and answers "not found" to everything else |
+| `server/` | The small web server that runs the public website on Cloud Run. It sends the page, `items.json`, `robots.txt` and photos, and answers "not found" to everything else |
 | `infra/` | Google Cloud setup and deploy scripts (`setup.sh`, `deploy.sh`, `check.sh`) for the website Cloud Run service, weekly curator Cloud Run Job, and Cloud Scheduler. Configured through environment variables; hold no project IDs, account IDs or keys |
 | `cloudbuild.yaml` | Cloud Build steps run by `infra/deploy.sh` from clean, up-to-date `main` (controlled by `/team-lead`, never on pull requests): builds `server/Dockerfile` and `curator/Dockerfile`, pushes the images to Artifact Registry and updates the Cloud Run service and curator job without changing their settings |
 | `docs/sources.md` | The sites we collect from, the ones to ask first, and the ones turned down, with why |
-| `docs/infrastructure.md` | The design for running Vitrine in Google Cloud. Approved 29 December 2026, not built yet |
+| `docs/infrastructure.md` | The design for running Vitrine in Google Cloud (live on Cloud Run, Cloud Storage, Cloud Build, and Cloud Scheduler) |
 | `design-options/`, `index-photo-wall.html` | Earlier designs, for reference only. Their preview pictures aren't in the repository |
 
 ```bash
@@ -68,6 +69,7 @@ go -C server test .                 # the server's tests (needs Go 1.27)
 STORIES_DIR=../content go -C server run .          # the website at http://localhost:8080
 docker build -f server/Dockerfile -t vitrine .     # the server's image, built from here
 docker build -f curator/Dockerfile -t vitrine-curator .  # the curator job's image, built from here
+PROJECT_ID=proj ./infra/deploy.sh   # deploy website + curator from clean, up-to-date main
 ```
 
 - Rooms and topics for new articles are guessed from headlines and tags. The first 132 were corrected
@@ -89,11 +91,15 @@ docker build -f curator/Dockerfile -t vitrine-curator .  # the curator job's ima
 
 ## Stories and photos
 
-- **Google Cloud Storage isn't set up yet.** Until it is, the copy is in the owner's private preview (see
-  Known limits).
-- The design for that storage, and for hosting, collecting and the weekly review, is in `docs/infrastructure.md`.
-- To run anything locally, save the preview's `items.json` and `img/` into `content/`. Leave out
-  `instagram.json` and the `ig-` pictures, which are the old videos.
+- **Vitrine is live in Google Cloud (`us-central1`).** The public website runs on Cloud Run,
+  stories and photos live in Google Cloud Storage, and the weekly curator runs as a Cloud Run
+  Job triggered by Cloud Scheduler. Code changes are deployed from clean, up-to-date `main`
+  via `PROJECT_ID=<id> ./infra/deploy.sh` (discover `PROJECT_ID` at runtime via `gcloud`,
+  never commit it).
+- The infrastructure design is in `docs/infrastructure.md`.
+- To run or test locally, copy `items.json` and `img/` (from the live bucket or a local backup)
+  into `content/`, which git ignores. Leave out `instagram.json` and the `ig-` pictures if
+  copying from the older preview backup.
 - `collect.py` and `tests/check.js` use `content/`. Set `CONTENT_DIR` to use another folder instead.
 - To open the page yourself, link the content next to it. Git ignores the links:
 
@@ -115,7 +121,8 @@ cd site && python3 -m http.server 8000
 
 - Some home sites refuse automated readers. They are left out; `docs/sources.md` lists them.
 - YouTube's rules don't allow automated reading of its channel feeds.
-- The existing 196-story backup currently sits in the owner's private preview artifact titled "Vitrine"
-  until the shown stories are migrated to Google Cloud Storage.
+- An older 196-story archive (including stories from sites awaiting permission or dropped) remains
+  in the owner's private preview artifact titled "Vitrine"; only approved stories live in Google
+  Cloud Storage.
 - **Photo rights are not settled.** Finding no rule against reuse isn't a yes. The photos and headlines
   belong to the sites they come from.
