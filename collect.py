@@ -19,7 +19,7 @@ import storage
 ROOT = pathlib.Path(__file__).parent
 UA = {'User-Agent': 'Mozilla/5.0 (compatible; FeedReader/1.0)'}
 
-SKIP_TAGS = {'personal posts', 'subscriber only', 'promotions', 'sponsored', 'gift guides', 'gifts', 'hotels', 'restaurants',
+SKIP_TAGS = {'personal posts', 'subscriber only', 'promotions', 'sponsored', 'native content', 'gift guides', 'gifts', 'hotels', 'restaurants',
              'bars', 'offices', 'retail', 'commercial', 'automotive design', 'yearly reviews', 'design travel', 'travel', 'shops',
              'hotels, lodgings & restaurants', 'restaurant design', 'bar design', 'instagram', 'product catalog'}
 SKIP_TITLE = re.compile(r'chatgpt|\bwrapped 20\d\d|black friday|cyber monday|gift|podcast|instagram|hotel|restaurant|holiday wishes|giveaway|\binsiders?\b|\bsales?\b|\bdeals?\b|'
@@ -105,7 +105,7 @@ def larger(u):
     """The same photo at full-screen size, using each site's own address pattern."""
     if '/image/upload//' in u: return u.replace('/image/upload//', '/image/upload/f_jpg,q_75,w_1500/')
     if 'dezeen.com' in u: return re.sub(r'-411x411(\.\w+)$', r'-1233x1233\1', u)
-    if 'remodelista.com' in u: return re.sub(r'-\d+x\d+(\.\w+)$', r'\1', u)
+    if 'remodelista.com' in u or 'enkimagazine.com' in u: return re.sub(r'-\d+x\d+(\.\w+)$', r'\1', u)
     if 'blogger.googleusercontent.com' in u: return re.sub(r'/[swh]\d+[^/]*(/[^/]+)$', r'/s1600\1', u)
     return u
 

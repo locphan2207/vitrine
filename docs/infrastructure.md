@@ -195,8 +195,8 @@ API (`iamcredentials.googleapis.com`) using the active Google Cloud session.
   - 1,000 visits: 100,000 requests and 5,000 seconds, both free.
   - 50,000 visits: 5 million requests minus 2 million free, at $0.40 a million = $1.20. Then 250,000 seconds
     minus 180,000 free, at $0.000024 = $1.68. Together $2.88.
-- **Files:** 72 stories × 0.17 MB* = 12 MB now. At 2 new stories a week, the one-year limit levels it off at
-  about 104 × 0.17 MB = 18 MB. Copies kept for undo add about 26 × 0.17 MB = 4 MB.
+- **Files:** 72 stories × 0.17 MB* = 12 MB now. At 4 new stories a week, the one-year limit levels it off at
+  about 208 × 0.17 MB = 35 MB. Copies kept for undo add about 52 × 0.17 MB = 9 MB.
 
 | Part | Free each month | Then | Quiet month, 200 visits |
 |---|---|---|---|

@@ -237,5 +237,20 @@ class Local(CollectCase):
         self.assertIn('Elm Blog page 1', self.out)
         self.assertEqual(len(self.saved(self.project / 'content')), 2)
 
+    def test_enki_larger_strips_thumbnail_dimensions(self):
+        self.assertEqual(
+            collect.larger('https://enkimagazine.com/wp-content/uploads/2026/12/photo-800x1000.jpg'),
+            'https://enkimagazine.com/wp-content/uploads/2026/12/photo.jpg',
+        )
+
+    def test_native_content_tag_is_skipped(self):
+        xml = (
+            '<rss><channel><item><title>A Mountain Home</title><link>https://example.com/a</link>'
+            f'<pubDate>{format_datetime(NOW)}</pubDate><category>Native Content</category>'
+            '<enclosure url="https://example.com/a.jpg"/></item></channel></rss>'
+        )
+        import xml.etree.ElementTree as ET
+        self.assertEqual(list(collect.stories({'name': 'Test'}, ET.fromstring(xml))), [])
+
 
 if __name__ == '__main__': unittest.main()
