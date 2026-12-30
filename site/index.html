@@ -31,7 +31,6 @@ nav{display:flex;flex-wrap:wrap;justify-content:center;gap:0 30px;padding:14px 4
 .full{position:relative;display:flex;align-items:end;height:100vh;height:100svh;min-height:520px;overflow:hidden;color:#fff;background:#111}.full img{position:absolute;inset:0}.full:after{content:"";position:absolute;inset:40% 0 0;background:linear-gradient(transparent,rgba(0,0,0,.82))}.full div{position:relative;z-index:1;padding:0 4vw 44px;max-width:1080px}.full h2{font-size:clamp(34px,5.4vw,84px)}.full p{margin-top:12px}.full:hover h2,.cover h2 a:hover,.in a:hover{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px}
 .stack .full{position:sticky;top:0}.bed .full img{object-position:var(--x,50%) 82%}
 .more{display:block;margin:6px auto 70px;background:var(--ink);color:#fff;border-radius:99px;padding:4px 30px;font-weight:600}
-footer{padding:26px 4vw 40px;border-top:1px solid var(--ink);color:#555}footer a{color:var(--ink);text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
 @media(min-width:860px){.line{grid-template-columns:7fr 4fr;align-items:end}.in{display:grid;gap:12px}.in a{display:block;font:500 21px/1.15 var(--serif);border-top:1px solid rgba(255,255,255,.6);padding-top:11px}}
 @media(min-width:760px){.p a:nth-child(7n+1){grid-column:1/9}.p a:nth-child(7n+1) img{aspect-ratio:3/2}.p a:nth-child(7n+1) h3{font-size:clamp(34px,4.2vw,62px)}
 .p a:nth-child(7n+2){grid-column:9/13;align-self:end}.p a:nth-child(7n+2) img{aspect-ratio:3/4}.p a:nth-child(7n+3){grid-column:1/4}.p a:nth-child(7n+4){grid-column:4/9}.p a:nth-child(7n+5){grid-column:9/13}.p a:nth-child(7n+3) img{aspect-ratio:3/4}.p a:nth-child(7n+5) img{aspect-ratio:1}
@@ -44,8 +43,6 @@ footer{padding:26px 4vw 40px;border-top:1px solid var(--ink);color:#555}footer a
 <script>
 const app=document.getElementById('app'),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const KINDS=['All','Makeovers','DIY','Home tours','Decorating','Products'];
-// Where sites write to have a story taken down.
-const CONTACT='locphan2207+vitrine@gmail.com';
 // A room with fewer stories than this is hidden everywhere. Its stories stay on the home page.
 const MIN_STORIES=3;
 // Each room's door photo. If that story is ever removed, the room's newest one with a large photo takes its place.
@@ -80,7 +77,7 @@ function arrange(){
 }
 // Avoid runs of the same source.
 const mix=a=>{a=[...a];const o=[];while(a.length){const p=o.at(-1)?.source,i=a.slice(0,14).findIndex(x=>x.source!==p);o.push(a.splice(Math.max(i,0),1)[0])}return o};
-const wide=x=>x.b&&x.w>x.h,foot='<footer>Headlines and photos belong to the people who made them. Every story links to the original. If one is yours and you’d like it taken down, write to <a href="mailto:'+CONTACT.replace('+','%2B')+'?subject=Take%20down%20a%20story">'+CONTACT+'</a>.</footer>';
+const wide=x=>x.b&&x.w>x.h;
 const cover=()=>all.find(wide)||all[0];
 function stories(){
  const c=cover(),L=all.filter(x=>x!==c&&(topic==='All'||x.kind===topic)),S=L.slice(0,shown);let h='';
@@ -91,12 +88,12 @@ function home(){
  const c=cover(),r=all.filter(x=>x!==c);document.title='Vitrine';
  app.innerHTML=`<div class="cover">${go(c,pic(c,1))}<h1>Vitrine</h1><div class="line"><div><h2>${go(c,head(c))}</h2><p>${by(c)}</p></div><div class="in">${r.slice(0,3).map(x=>go(x,head(x))).join('')}</div></div></div>
 ${open.length?`<section class="rm"><h2>Come in. Which room?</h2><div class="d">${open.map(n=>`<a href="#${slug(n)}">${pic(doors[n])}<span>${n}<small>${inRoom(n).length} ideas</small></span></a>`).join('')}</div></section>`:''}
-<nav aria-label="Topics">${KINDS.map(n=>`<button type="button" data-k="${n}" aria-pressed="${n===topic}">${n}</button>`).join('')}</nav><div id="stories">${stories()}</div>${foot}`;
+<nav aria-label="Topics">${KINDS.map(n=>`<button type="button" data-k="${n}" aria-pressed="${n===topic}">${n}</button>`).join('')}</nav><div id="stories">${stories()}</div>`;
 }
 function room(n){
  const f=doors[n],a=inRoom(n),big=bigs[n];document.title=n+' | Vitrine';
  app.innerHTML=`<div class="cover room ${n.length>8?'long':''}">${pic(f,1)}<h1>${n}</h1><a class="back" href="#home">Back to the house</a><p class="ct">${a.length} ideas</p></div>
-<nav aria-label="Rooms">${open.map(m=>`<a href="#${slug(m)}" ${m===n?'aria-current="page"':''}>${m}</a>`).join('')}</nav><div class="stack ${n==='Bedroom'?'bed':''}">${big.map(full).join('')}</div>${spread(a.filter(x=>!big.includes(x)))}${foot}`;
+<nav aria-label="Rooms">${open.map(m=>`<a href="#${slug(m)}" ${m===n?'aria-current="page"':''}>${m}</a>`).join('')}</nav><div class="stack ${n==='Bedroom'?'bed':''}">${big.map(full).join('')}</div>${spread(a.filter(x=>!big.includes(x)))}`;
 }
 let homeY=0,at=null;
 function route(){const n=open.find(n=>slug(n)===location.hash.slice(1));if(at===null&&n)homeY=innerHeight;n?room(n):home();scrollTo(0,n?0:homeY);at=n||''}

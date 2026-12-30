@@ -40,7 +40,7 @@ for displaying a collection.
 
 | Part | What it is |
 |---|---|
-| `site/index.html` | The whole website: page, styles and script in one file. No build step. It asks for `items.json` and `img/…` next to itself. Named values at the top of its script set the takedown contact (`CONTACT`), the fewest stories a room needs (`MIN_STORIES`), each room's door photo (`ROOMS`) and which part of a photo phones show (`FOCUS`). A story can set its own with `focus` in `items.json`, a number from 0 (left edge) to 100 (right edge), so a new story needs no code change |
+| `site/index.html` | The whole website: page, styles and script in one file. No build step. It asks for `items.json` and `img/…` next to itself. Named values at the top of its script set the fewest stories a room needs (`MIN_STORIES`), each room's door photo (`ROOMS`) and which part of a photo phones show (`FOCUS`). A story can set its own with `focus` in `items.json`, a number from 0 (left edge) to 100 (right edge), so a new story needs no code change |
 | `content/` | The stories, `items.json`, and their photos, `img/`. Ignored by git, so a fresh copy of the repository doesn't have it |
 | `collect.py` | Reads the feeds in `sources.json`, adds new articles to `content/items.json`, saves a small and a large photo. With `LIVE_BUCKET` set it finds stories for the weekly review instead |
 | `review.py` | The review tool. Makes every change to the stored stories: publish, correct, turn down, retire, take down, restore and check. Never edit the lists by hand |

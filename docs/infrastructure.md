@@ -31,7 +31,6 @@ flowchart TD
 - Browsers keep photos for a day, so a repeat visit doesn't download them again. They check `items.json` every
   time, so a story we take down leaves the page at once. A copy already in someone's browser can last that day.
 - `robots.txt` asks search engines and other bots to leave the photos alone. Well-behaved ones will.
-- The page's footer gives sites a way to ask us to take their stories down.
 - A room with fewer than 3 stories is hidden until it has 3. Its stories stay on the home page.
 - With no `items.json`, or an empty one, the page says "Vitrine opens soon".
 
