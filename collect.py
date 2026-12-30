@@ -106,6 +106,7 @@ def larger(u):
     if '/image/upload//' in u: return u.replace('/image/upload//', '/image/upload/f_jpg,q_75,w_1500/')
     if 'dezeen.com' in u: return re.sub(r'-411x411(\.\w+)$', r'-1233x1233\1', u)
     if 'remodelista.com' in u or 'enkimagazine.com' in u: return re.sub(r'-\d+x\d+(\.\w+)$', r'\1', u)
+    if 'cocolapinedesign.com' in u: return re.sub(r'^https?://i\d\.wp\.com/', 'https://', u).split('?')[0]
     if 'blogger.googleusercontent.com' in u: return re.sub(r'/[swh]\d+[^/]*(/[^/]+)$', r'/s1600\1', u)
     return u
 

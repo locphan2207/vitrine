@@ -243,6 +243,12 @@ class Local(CollectCase):
             'https://enkimagazine.com/wp-content/uploads/2026/12/photo.jpg',
         )
 
+    def test_coco_lapine_larger_unwraps_jetpack_proxy(self):
+        self.assertEqual(
+            collect.larger('https://i0.wp.com/cocolapinedesign.com/wp-content/uploads/flat.jpg?fit=2048%2C1365&ssl=1'),
+            'https://cocolapinedesign.com/wp-content/uploads/flat.jpg',
+        )
+
     def test_native_content_tag_is_skipped(self):
         xml = (
             '<rss><channel><item><title>A Mountain Home</title><link>https://example.com/a</link>'
