@@ -49,15 +49,21 @@ async function checkStories(b, url, name, list, page) {
         const im = [...document.images], id = i => i.getAttribute('src').replace(/^img\/|(-big)?\.jpg$/g, ''); im.forEach(i => i.loading = 'eager');
         await Promise.all(im.map(i => i.decode().catch(() => 0)));
         const texts = q => [...document.querySelectorAll(q)].map(e => e.firstChild.textContent);
+        const f = [...document.querySelectorAll('footer:not([hidden])')];
         return { stories: document.querySelectorAll('#app a[target]').length,
           broken: im.filter(i => !i.naturalWidth).length, sideways: document.documentElement.scrollWidth - innerWidth,
-          title: document.title, doors: texts('.d span'), menu: texts('nav[aria-label=Rooms] a'), footers: document.querySelectorAll('footer, a[href^="mailto:"]').length,
+          title: document.title, doors: texts('.d span'), menu: texts('nav[aria-label=Rooms] a'),
+          mailto: document.querySelectorAll('a[href^="mailto:"]').length,
+          headerSvgs: document.querySelectorAll('.cover svg, nav svg').length,
+          footer: f.length === 1 && f[0].offsetHeight > 0 && f[0].querySelectorAll('svg path').length === 3 && f[0].textContent.trim() === 'Vitrine' && !f[0].querySelector('a'),
           links: [...new Set([...document.querySelectorAll('#app a[target]')].map(a => a.getAttribute('href')))],
           cover: [...document.querySelectorAll('.cover img')].map(id), full: [...document.querySelectorAll('.stack img')].map(id) };
       });
       console.log(name, width, slug(n), hidden.includes(n) ? '(hidden, leads home)' : '', JSON.stringify({ stories: s.stories, broken: s.broken, sideways: s.sideways }));
       if (s.broken || s.sideways > 0 || !s.stories) fail(`${width} ${n} ${JSON.stringify({ stories: s.stories, broken: s.broken, sideways: s.sideways })}`);
-      if (s.footers) fail(`${width} ${n} unexpected footer or mailto link`);
+      if (s.mailto) fail(`${width} ${n} unexpected mailto link`);
+      if (!s.footer) fail(`${width} ${n} missing or invalid colophon footer`);
+      if (s.headerSvgs) fail(`${width} ${n} header or nav should remain text-only`);
       if (open.includes(n)) {
         if (s.title !== `${n} | Vitrine`) fail(`${width} ${n} didn't open`);
         if (s.menu.join() !== open.join()) fail(`${width} ${n} menu lists ${s.menu}, expected ${open}`);
@@ -125,15 +131,48 @@ async function checkCover(b, url) {
   }
 }
 
+// The tab favicon is an inline adaptive SVG data URI supporting light and dark schemes.
+async function checkFavicon(b, url) {
+  const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+  p.on('pageerror', e => bad.push(`favicon: ${e.message}`));
+  await p.goto(`${url}given/`);
+  const info = await p.evaluate(async () => {
+    const link = document.querySelector('head link[rel="icon"][type="image/svg+xml"]');
+    const href = link?.getAttribute('href') || '';
+    if (!href.startsWith('data:image/svg+xml,')) return { ok: false, reason: 'missing or non-data-URI svg favicon' };
+    const raw = decodeURIComponent(href.slice('data:image/svg+xml,'.length));
+    const doc = new DOMParser().parseFromString(raw, 'image/svg+xml');
+    if (doc.querySelector('parsererror')) return { ok: false, reason: 'favicon SVG failed XML parse' };
+    const svg = doc.documentElement;
+    if (svg.tagName.toLowerCase() !== 'svg' || svg.getAttribute('viewBox') !== '0 0 80 80')
+      return { ok: false, reason: `unexpected svg root or viewBox (${svg.getAttribute('viewBox')})` };
+    const paths = svg.querySelectorAll('path').length;
+    const hasDark = /prefers-color-scheme\s*:\s*dark/.test(raw);
+    const img = new Image();
+    img.src = href;
+    await img.decode().catch(() => 0);
+    return { ok: paths === 3 && hasDark && img.naturalWidth > 0 && img.naturalHeight > 0, paths, hasDark, w: img.naturalWidth, h: img.naturalHeight };
+  });
+  console.log('favicon', JSON.stringify(info));
+  if (!info.ok) bad.push(`favicon: ${info.reason || JSON.stringify(info)}`);
+  await p.close();
+}
+
 async function checkMessage(b, url, name, text) {
   for (const [width, height] of SIZES) {
     const p = await b.newPage({ viewport: { width, height } });
     p.on('pageerror', e => bad.push(`${name}: ${width} ${e.message}`));
     await p.goto(`${url}${name}/`);
     const found = await p.getByText(text).waitFor({ timeout: 5000 }).then(() => 1, () => 0);
-    const sideways = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    const s = await p.evaluate(() => ({
+      sideways: document.documentElement.scrollWidth - innerWidth,
+      mailto: document.querySelectorAll('a[href^="mailto:"]').length,
+      visibleFooter: document.querySelectorAll('footer:not([hidden])').length
+    }));
     console.log(name, width, found ? `"${text}"` : 'WRONG MESSAGE');
-    if (!found || sideways > 0) bad.push(`${name}: ${width} expected "${text}"${sideways > 0 ? ', scrolls sideways' : ''}`);
+    if (!found || s.sideways > 0) bad.push(`${name}: ${width} expected "${text}"${s.sideways > 0 ? ', scrolls sideways' : ''}`);
+    if (s.mailto) bad.push(`${name}: ${width} unexpected mailto link`);
+    if (s.visibleFooter) bad.push(`${name}: ${width} footer should stay hidden on message view`);
     if (OUT && name === 'no-items') await p.screenshot({ path: path.join(OUT, `opens-soon-${width}.png`) });
     await p.close();
   }
@@ -153,6 +192,7 @@ server.listen(0, async () => {
     for (const n in lists) { cases[n] = { body: JSON.stringify(lists[n]) }; if (lists[n].length) await checkStories(b, url, n, lists[n], page); }
     await checkFocus(b, url, 'own-focus', page.focus);
     await checkCover(b, url);
+    await checkFavicon(b, url);
     Object.assign(cases, { 'no-items': { status: 404, body: '' }, 'empty-list': { body: '[]' }, 'server-error': { status: 500, body: '' }, 'broken-json': { body: '[{' } });
     for (const n of ['no-items', 'empty-list']) await checkMessage(b, url, n, 'Vitrine opens soon');
     for (const n of ['server-error', 'broken-json']) await checkMessage(b, url, n, 'The stories didn’t load');
