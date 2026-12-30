@@ -241,6 +241,17 @@ class Correct(ReviewCase):
         for args in ((), ('--headline', ' '), ('--focus', 'left'), ('--focus', 'nan'), ('--rooms',), ('--url', 'https://example.com/x'), ('--source', 'Dezeen'), ('--date', day(1))):
             with self.subTest(args): self.assertFalse(self.run_it('correct', A, *args, '--yes')); self.assertEqual(self.fake.files('live'), before)
 
+    def test_set_cover_makes_sole_cover_and_refuses_invalid(self):
+        self.show(story(A, cover=True), story(B), story(D, b=0), story(E, w=30, h=40), removed=[C])
+        self.ok('cover', B, '--yes')
+        self.assertEqual([x.get('cover') for x in self.list()[:2]], [None, True])
+        self.ok('cover', B, '--yes')
+        self.assertIn('already the cover', self.out)
+        self.refused('cover', D, '--yes', says="can't be a cover")
+        self.refused('cover', E, '--yes', says="can't be a cover")
+        self.refused('cover', C, '--yes', says=f'{C} was removed')
+        self.ok('check')
+
     def moments(self):
         """Every moment of a correction at which someone else can step in."""
         self.show(story(A), story(B)); self.ok('correct', A, '--headline', 'Mine', '--yes'); n, self.last_look = self.calls, self.last_read
