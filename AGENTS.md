@@ -9,6 +9,7 @@ for displaying a collection.
 - Owner: Loc Phan (`locphan2207`).
 - Keep answers short and plain, state assumptions up front.
 - The owner doesn't want manual steps. Do the setup and checks directly using connected tools and plugins where possible.
+- The owner wants to be an audience, not an auditor: never ask them to review, approve or audit weekly content or routine changes.
 - Do the work rather than describe it, and check it in a browser before claiming it works.
 - A session running as Team Lead (`/team-lead`) follows `.agents/skills/team-lead/SKILL.md`.
 
