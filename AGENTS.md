@@ -67,8 +67,8 @@ docker build -f server/Dockerfile -t vitrine .     # the server's image, built f
 
 - Rooms and topics for new articles are guessed from headlines and tags. The first 132 were corrected
   by looking at the photos, so check new ones.
-- `sources.json` holds the three sites the owner approved on 29 December 2026 (Design Milk,
-  Coco Lapine Design, The Design Chaser). Read `docs/sources.md` before adding or looking for another. Stories from
+- `sources.json` holds the five sites the owner approved (Design Milk, Coco Lapine Design,
+  The Design Chaser, Enki Magazine, Mountain Living). Read `docs/sources.md` before adding or looking for another. Stories from
   sites no longer collected are kept in the private preview.
 - Of the preview's 196 stories, 72 may be shown. The other 124 are from sites that ask for permission first (93)
   or were dropped (16 from Addicted 2 Decorating, 15 from My Scandinavian Home).

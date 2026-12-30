@@ -22,5 +22,20 @@
   "only": [
    "Homes to Inspire"
   ]
+ },
+ {
+  "name": "Enki Magazine",
+  "feed": "https://enkimagazine.com/category/case-studies/feed/",
+  "pages": 3
+ },
+ {
+  "name": "Mountain Living",
+  "feed": "https://www.mountainliving.com/category/contemporary-homes/feed/",
+  "pages": 3
+ },
+ {
+  "name": "Mountain Living",
+  "feed": "https://www.mountainliving.com/category/rustic-homes/feed/",
+  "pages": 3
  }
 ]
