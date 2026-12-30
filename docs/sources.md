@@ -6,21 +6,19 @@ relying on them. About 410 sites were tried and 213 gave a readable feed, so che
 
 ## Collected now
 
-Together about 4 to 5 stories a week. All rules read first-hand.
+Together about 2 to 3 stories a week. All rules read first-hand.
 
 | Site | Why | A week | What its rules say |
 |---|---|---|---|
 | My Scandinavian Home | Real, lived-in homes, tall photos | About 1 | No rule about reuse found. It credits its photographers |
 | Design Milk | Homes by architects and designers, large photos. Two feeds: interior design and architecture | About 1 | [Terms](https://design-milk.com/terms-of-use/): "Photo copyright retained by photo owners". No rule about reposting found |
-| Addicted 2 Decorating | The only DIY source. Quiet since 10 December | 1 to 2 | [Terms](https://www.addicted2decorating.com/terms-conditions): its own photos may be used with credit and a link, 1 or 2 per project, not altered. Its text may not be copied |
 | Coco Lapine Design | Scandinavian apartments, very large photos. Quiet since 24 October | Under 1 | No rule found on its about or contact pages |
 | The Design Chaser | Architect-designed homes | 0.2 | Copyright notice only. No rule about reposting found |
 
 - **Finding no rule isn't a yes.** The photos often belong to photographers or designers. If a site or a
   photographer asks, we take the story down.
-- **Addicted 2 Decorating needs headlines of our own.** `collect.py` saves its new stories as
-  "[Write our own headline]". We also resize and crop photos, which may count as altering, so the
-  owner plans to ask it too.
+- **If a future site forbids copying its text:** setting `"own_headline": true` in `sources.json` makes
+  `collect.py` save its new stories as "[Write our own headline]" so we write our own at review.
 - **Skipped on purpose:** Design Milk architecture posts that aren't homes, Design Chaser posts without its
   "Homes to Inspire" tag, and posts that say they are sponsored.
 
@@ -36,11 +34,13 @@ are kept but not shown.
 | [Yellowtrace](https://www.yellowtrace.com.au/) | Content and photos "must not be reproduced without our express prior written permission". Many photos belong to outside studios | Search results only | 1 to 2 |
 | Dezeen | [Copyright notice](https://www.dezeen.com/copyright-notice/): images generally belong to photographers, architects or designers, so a yes is needed for each story | Search results only | About 1 |
 
-The owner plans to ask The Design Files, Remodelista and Yellowtrace, and Addicted 2 Decorating from the list
-above. Not Dezeen: its own yes wouldn't cover the photos.
+The owner plans to ask The Design Files, Remodelista and Yellowtrace. Not Dezeen: its own yes wouldn't cover
+the photos.
 
 ## Turned down
 
+- **Addicted 2 Decorating:** dropped by the owner on 29 December 2026 because its photos and content didn't fit
+  Vitrine's quality bar.
 - **Homeworthy:** some photos looked AI-made, and Vitrine shows real photos only. Six pictures in two home
   stories were all exactly 1672×941 pixels with no camera or photographer details, a size
   [users report from an AI image tool](https://community.openai.com/t/image-generation-resolution-control-in-codex-chatgpt-app-web-broken-since-mid-june/1407532),
