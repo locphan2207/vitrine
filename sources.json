@@ -16,15 +16,6 @@
   "title_only": "\\bhomes?\\b|house|cottage|cabin|apartment|residence|villa|\\bloft\\b|retreat|renovat|triplex|duplex"
  },
  {
-  "name": "Addicted 2 Decorating",
-  "feed": "https://www.addicted2decorating.com/feed",
-  "pages": 4,
-  "default": "DIY",
-  "max": 16,
-  "own_headline": true,
-  "title_only": "how to|diy|finished|makeover|how i|easy|is up|assembled|freshly painted|coming together|marbled|landscape painting for|right decision"
- },
- {
   "name": "Coco Lapine Design",
   "feed": "https://cocolapinedesign.com/feed/",
   "pages": 3

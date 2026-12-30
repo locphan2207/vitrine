@@ -67,12 +67,14 @@ docker build -f server/Dockerfile -t vitrine .     # the server's image, built f
 
 - Rooms and topics for new articles are guessed from headlines and tags. The first 132 were corrected
   by looking at the photos, so check new ones.
-- `sources.json` holds the five sites the owner approved on 29 December 2026. Read `docs/sources.md` before
-  adding or looking for another. Stories from sites no longer collected are kept in the
-  private preview.
-- Of the preview's 196 stories, 103 may be shown. The other 93 are from sites that ask for permission first.
-- Addicted 2 Decorating's rules forbid copying its text, so its new stories arrive titled
-  "[Write our own headline]". Open the article and write one at review; `tests/check.js` fails until then.
+- `sources.json` holds the four sites the owner approved on 29 December 2026 (My Scandinavian Home, Design Milk,
+  Coco Lapine Design, The Design Chaser). Read `docs/sources.md` before adding or looking for another. Stories from
+  sites no longer collected are kept in the private preview.
+- Of the preview's 196 stories, 87 may be shown. The other 109 are from sites that ask for permission first (93)
+  or were dropped (16 from Addicted 2 Decorating).
+- If a site in `sources.json` sets `"own_headline": true` (for sites whose rules forbid copying their text), its
+  new stories arrive titled "[Write our own headline]". Open the article and write one at review; `tests/check.js`
+  fails until then.
 - With `LIVE_BUCKET`, `collect.py` skips stories in the bucket's `site/items.json` and `removed.json` (turned down,
   too old or taken down) and never writes to the bucket. If a feed failed it ends with an error that names it, after
   saving the others' stories.
@@ -107,8 +109,6 @@ cd site && python3 -m http.server 8000
 ## Known limits
 
 - Some home sites refuse automated readers. They are left out; `docs/sources.md` lists them.
-- The first 16 Addicted 2 Decorating stories still use the site's own headlines. They need ours before the
-  website goes public.
 - YouTube's rules don't allow automated reading of its channel feeds.
 - The existing 196-story backup currently sits in the owner's private preview artifact titled "Vitrine"
   until the shown stories are migrated to Google Cloud Storage.

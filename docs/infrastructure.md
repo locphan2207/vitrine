@@ -48,12 +48,12 @@ The preview's 196 stories on 29 December 2026:
 |---|---|---|---|
 | Design Milk | 33 | 59 | Shown |
 | Coco Lapine Design | 30 | 60 | Shown |
-| Addicted 2 Decorating | 16 | 18 | Shown |
 | My Scandinavian Home | 15 | 15 | Shown |
 | The Design Chaser | 9 | 18 | Shown |
+| Addicted 2 Decorating | 16 | 18 | Dropped (not stored) |
 | Remodelista, Dezeen, Apartment Therapy | 93 | 156 | Not stored |
 
-**Shown: 103 stories with 170 photos. Not stored: 93.**
+**Shown: 87 stories with 152 photos. Not stored: 109.**
 
 - **When a site says yes:** publish its stories from the private preview, leaving out any over a year old.
 - **When a site asks us to take its stories down, or its rules change:** do it the same day. Take the stories off
@@ -93,9 +93,8 @@ would change, and does it only with `--yes`. If one stops halfway, run it again.
 1. Run `python3 collect.py`.
 2. Look at every new photo. Turn down ads, off-topic posts and anything that doesn't look like a real photo.
    In `new-stories/items.json`, correct headlines, rooms and topics, and write a headline for each "[Write our own headline]".
-   - **Compare each photo with the ones in its article.** A site's main photo can be a mockup or an edited picture, as
-     3 of Addicted 2 Decorating's first 16 were. Use a real one from the same article instead,
-     and set the story's `w` and `h` to the size of the small copy.
+   - **Compare each photo with the ones in its article.** A site's main photo can be a mockup or an edited picture.
+     Use a real one from the same article instead, and set the story's `w` and `h` to the size of the small copy.
    - Where the middle of a wide photo misses its subject, set the story's `focus`, from 0 (left edge) to 100 (right
      edge). Phones crop the photo there.
 3. Publish the good ones: `python3 review.py publish ID ID … --yes`. Photos go up first, then `items.json`, replaced
@@ -196,8 +195,8 @@ API (`iamcredentials.googleapis.com`) using the active Google Cloud session.
   - 1,000 visits: 100,000 requests and 5,000 seconds, both free.
   - 50,000 visits: 5 million requests minus 2 million free, at $0.40 a million = $1.20. Then 250,000 seconds
     minus 180,000 free, at $0.000024 = $1.68. Together $2.88.
-- **Files:** 103 stories × 0.17 MB* = 18 MB now. At 5 new stories a week, the one-year limit levels it off at
-  about 260 × 0.17 MB = 44 MB. Copies kept for undo add about 65 × 0.17 MB = 11 MB.
+- **Files:** 87 stories × 0.17 MB* = 15 MB now. At 3 new stories a week, the one-year limit levels it off at
+  about 156 × 0.17 MB = 27 MB. Copies kept for undo add about 39 × 0.17 MB = 7 MB.
 
 | Part | Free each month | Then | Quiet month, 200 visits |
 |---|---|---|---|
@@ -215,8 +214,8 @@ them, a quiet month would still cost under $1.
 
 ### Being public
 
-- **Bots count as visits,** and some ignore `robots.txt`. One that downloads all 170 photos (18 MB*) every day adds
-  about 0.5 GB a month, or $0.06.
+- **Bots count as visits,** and some ignore `robots.txt`. One that downloads all 152 photos (15 MB*) every day adds
+  about 0.45 GB a month, or $0.05.
 - **The limit on running copies holds down computer time, not data.**
 - **When the $5 cap would act:** Cloud Run's docs state standard Cloud Run egress is covered (VPC connector VMs aren't,
   which Vitrine doesn't use). The cap uses list prices before free amounts: $0.00016 a visit for running and $0.0006 a
@@ -230,12 +229,12 @@ them, a quiet month would still cost under $1.
 The only complete copy is the owner's private preview: 196 stories and 326 photos.
 
 1. Save its `items.json` and `img/`, and note each file's SHA-256 from the preview's file list.
-2. Keep only the 103 shown stories and their 170 photos. Use our own headlines for Addicted 2 Decorating's 16.
+2. Keep only the 87 shown stories from the four active sites and their 152 photos.
 3. Test the undo in the bucket: overwrite a test file, delete it, and restore it.
 4. After the owner's yes to opening, publish them: photos first, the list last.
 5. Download everything again. Every photo must match its SHA-256 and every story the prepared list.
 6. Leave the preview untouched. It is the backup until the first weekly review has worked, and the only copy of the
-   other 93 stories.
+   other 109 stories.
 
 ## Build order
 
@@ -247,7 +246,7 @@ gives:
    impersonation via `roles/iam.serviceAccountTokenCreator`), cap and warning. It touches no other project and creates
    zero static keys. Code updates then run via controlled deploys (`infra/deploy.sh`) from clean `main`, and
    `infra/check.sh` verifies everything including keyless `reviewer` storage permissions.
-3. Prepare the 103 stories, and open the website after the owner's yes.
+3. Prepare the 87 stories, and open the website after the owner's yes.
 4. Check, without signing in to anything:
    - the page, `items.json` and a shown photo open;
    - `items.json` has no story from a site that asks for permission first;
@@ -293,9 +292,6 @@ gives:
 
 - Whether a scheduled weekly review session can run end-to-end without manual intervention.
 - The rules of Dezeen and Apartment Therapy were seen only in search results, because both refuse automated readers.
-- **Addicted 2 Decorating's stories may need a yes too.** [Its rules](https://www.addicted2decorating.com/terms-conditions)
-  allow its own photos with a credit and link, but not altered without written approval. We resize photos, and the
-  page crops some. Ask, and take them down if the answer is no.
 - That the existing billing account is a paid one, not a trial, with a card on file. It very likely is.
 - Whether the spend cap counts data sent to visitors in practice (Cloud Run's docs state standard Cloud Run egress is
   covered and only VPC connector VMs are excluded, which Vitrine doesn't use).
