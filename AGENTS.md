@@ -40,13 +40,13 @@ for displaying a collection.
 
 | Part | What it is |
 |---|---|
-| `site/index.html` | The whole website: page, styles and script in one file. No build step. It asks for `items.json` and `img/…` next to itself. Named values at the top of its script set the fewest stories a room needs (`MIN_STORIES`), each room's door photo (`ROOMS`) and which part of a photo phones show (`FOCUS`). A story can set its own with `focus` in `items.json`, a number from 0 (left edge) to 100 (right edge), so a new story needs no code change |
+| `site/index.html` | The whole website: page, styles and script in one file. No build step. It asks for `items.json` and `img/…` next to itself. Named values at the top of its script set the fewest stories a room needs (`MIN_STORIES`), each room's door photo (`ROOMS`) and which part of a photo phones show (`FOCUS`). A story can set its own with `focus` in `items.json`, a number from 0 (left edge) to 100 (right edge), and mark a standout wide, large photo (house, room, furniture or design item) with `cover: true` for the top cover, so a new story needs no code change |
 | `content/` | The stories, `items.json`, and their photos, `img/`. Ignored by git, so a fresh copy of the repository doesn't have it |
 | `collect.py` | Reads the feeds in `sources.json`, adds new articles to `content/items.json`, saves a small and a large photo. With `LIVE_BUCKET` set it finds stories for the weekly review instead |
 | `review.py` | The review tool. Makes every change to the stored stories: publish, correct, turn down, retire, take down, restore and check. Never edit the lists by hand |
 | `storage.py` | Reads and writes files in Google Cloud Storage, for `collect.py` and `review.py`. Uses keyless short-lived `reviewer` impersonation via Google Cloud; holds no static key |
 | `tests/test_*.py`, `tests/fake_storage.py` | Tests of the collector, the review tool and the storage file, with made-up feeds and a stand-in for Google's storage |
-| `tests/check.js` | Browser check of every page at desktop and phone size, and of a room with too few stories, a story's own `focus`, no stories and failed loading |
+| `tests/check.js` | Browser check of every page at desktop and phone size, and of a room with too few stories, a story's own `focus`, cover selection, no stories and failed loading |
 | `server/` | The small web server that will run the public website. It sends the page, `items.json`, `robots.txt` and photos, and answers "not found" to everything else |
 | `infra/` | Google Cloud setup and deploy scripts (`setup.sh`, `deploy.sh`, `check.sh`). Configured through environment variables; hold no project IDs, account IDs or keys |
 | `cloudbuild.yaml` | Cloud Build steps run by `infra/deploy.sh` from clean, up-to-date `main` (controlled by `/team-lead`, never on pull requests): builds `server/Dockerfile`, pushes the image to Artifact Registry and updates the Cloud Run service without changing its settings |

@@ -96,6 +96,9 @@ would change, and does it only with `--yes`. If one stops halfway, run it again.
      Use a real one from the same article instead, and set the story's `w` and `h` to the size of the small copy.
    - Where the middle of a wide photo misses its subject, set the story's `focus`, from 0 (left edge) to 100 (right
      edge). Phones crop the photo there.
+   - Where a story has a wide, large (`b: 1`) photo that makes a strong magazine cover (a beautiful house, room,
+     furniture or design piece — not a portrait, mockup or busy shot), set `"cover": true`. The website shows the newest
+     marked story on its top cover, falling back to the newest wide non-DIY story if none are marked.
 3. Publish the good ones: `python3 review.py publish ID ID … --yes`. Photos go up first, then `items.json`, replaced
    [only if it hasn't changed since it was read](https://docs.cloud.google.com/storage/docs/request-preconditions).
    One bad story stops the whole batch, and each problem is named.
@@ -110,8 +113,8 @@ Changes show on the website within about a minute.
 
 When something has to change, go or come back:
 
-- **A wrong headline, topic, room or crop:** `python3 review.py correct ID --headline "…" --yes`. Also `--topic`,
-  `--rooms` and `--focus`; `--rooms none` and `--focus none` clear them.
+- **A wrong headline, topic, room, crop or cover choice:** `python3 review.py correct ID --headline "…" --yes`. Also
+  `--topic`, `--rooms`, `--focus` and `--cover`/`--no-cover`; `--rooms none` and `--focus none` clear them.
 - **A story or a whole site:** `python3 review.py take-down ID … --reason "…" --yes`, or `--site "Name"` instead of ids.
   After a site, take it out of `sources.json` too.
 - **A deleted or overwritten file:** `python3 review.py restore site/items.json` lists its versions. Add
