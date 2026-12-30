@@ -1,10 +1,5 @@
 [
  {
-  "name": "My Scandinavian Home",
-  "feed": "https://www.myscandinavianhome.com/feeds/posts/default?alt=rss",
-  "pages": 1
- },
- {
   "name": "Design Milk",
   "feed": "https://design-milk.com/category/interior-design/feed/",
   "pages": 3

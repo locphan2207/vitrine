@@ -6,11 +6,10 @@ relying on them. About 410 sites were tried and 213 gave a readable feed, so che
 
 ## Collected now
 
-Together about 2 to 3 stories a week. All rules read first-hand.
+Together about 1 to 2 stories a week. All rules read first-hand.
 
 | Site | Why | A week | What its rules say |
 |---|---|---|---|
-| My Scandinavian Home | Real, lived-in homes, tall photos | About 1 | No rule about reuse found. It credits its photographers |
 | Design Milk | Homes by architects and designers, large photos. Two feeds: interior design and architecture | About 1 | [Terms](https://design-milk.com/terms-of-use/): "Photo copyright retained by photo owners". No rule about reposting found |
 | Coco Lapine Design | Scandinavian apartments, very large photos. Quiet since 24 October | Under 1 | No rule found on its about or contact pages |
 | The Design Chaser | Architect-designed homes | 0.2 | Copyright notice only. No rule about reposting found |
@@ -39,6 +38,7 @@ the photos.
 
 ## Turned down
 
+- **My Scandinavian Home:** dropped by the owner on 29 December 2026.
 - **Addicted 2 Decorating:** dropped by the owner on 29 December 2026 because its photos and content didn't fit
   Vitrine's quality bar.
 - **Homeworthy:** some photos looked AI-made, and Vitrine shows real photos only. Six pictures in two home
