@@ -67,11 +67,11 @@ docker build -f server/Dockerfile -t vitrine .     # the server's image, built f
 
 - Rooms and topics for new articles are guessed from headlines and tags. The first 132 were corrected
   by looking at the photos, so check new ones.
-- `sources.json` holds the four sites the owner approved on 29 December 2026 (My Scandinavian Home, Design Milk,
+- `sources.json` holds the three sites the owner approved on 29 December 2026 (Design Milk,
   Coco Lapine Design, The Design Chaser). Read `docs/sources.md` before adding or looking for another. Stories from
   sites no longer collected are kept in the private preview.
-- Of the preview's 196 stories, 87 may be shown. The other 109 are from sites that ask for permission first (93)
-  or were dropped (16 from Addicted 2 Decorating).
+- Of the preview's 196 stories, 72 may be shown. The other 124 are from sites that ask for permission first (93)
+  or were dropped (16 from Addicted 2 Decorating, 15 from My Scandinavian Home).
 - If a site in `sources.json` sets `"own_headline": true` (for sites whose rules forbid copying their text), its
   new stories arrive titled "[Write our own headline]". Open the article and write one at review; `tests/check.js`
   fails until then.
