@@ -4,20 +4,23 @@
 a $5 monthly cap on Cloud Run and a $1 warning email. Nothing exists in Google Cloud yet.
 
 Vitrine is a public website: anyone with the address can read it. Everything runs in its own project in the
-owner's existing Google Cloud account. GitHub holds the code only. Google Cloud Storage holds only the stories the
-website shows. A weekly review session finds, reviews and publishes new ones once a week; the owner isn't asked to approve
-them. Prices and limits were read on Google's own pages on the design date; read them again before building.
+owner's existing Google Cloud account, with zero dependency on Antigravity or a personal laptop. GitHub holds the code
+only. Google Cloud Storage holds only the stories the website shows. A weekly Cloud Scheduler trigger runs a Cloud Run
+Job (`curate.py`) that collects new articles, visually inspects every photo via Vertex AI, and publishes the good ones;
+the owner isn't asked to approve them. Prices and limits were read on Google's own pages on the design date; read them
+again before building.
 
 ## The parts
 
 ```mermaid
 flowchart TD
-  F["Magazine and blog feeds"] --> C["Weekly review session: collects, looks, publishes"]
+  F["Magazine and blog feeds"] --> C["Weekly Cloud Scheduler → Cloud Run Job (curate.py + Vertex AI)"]
   C -->|"good stories, and removals"| L["Bucket: site folder"]
   L -->|"what to skip"| C
-  L --> S["Public website"]
+  L --> S["Public website (Cloud Run service)"]
   G["Code on GitHub main"] --> B["Controlled deploy via Cloud Build"]
   B --> S
+  B --> C
 ```
 
 ### Website
@@ -83,35 +86,30 @@ One bucket in Iowa (`us-central1`), the same region as Cloud Run, with
 `collect.py` and `review.py` reach the bucket through `storage.py`, using keyless short-lived `reviewer`
 impersonation via Google Cloud. No static key is stored anywhere.
 
-### Review
+### Weekly curation (autonomous in Google Cloud)
 
-Once a week, in a review session with `LIVE_BUCKET` and `PROJECT_ID` (or `REVIEWER_SA`) set and Google Cloud
-connected. `review.py` makes every change. Each command says what it
-would change, and does it only with `--yes`. If one stops halfway, run it again.
+Once a week, Cloud Scheduler (`vitrine-weekly-curate`) triggers the `vitrine-curator` Cloud Run Job (`curator/Dockerfile`,
+running `python3 curate.py --yes` as the `reviewer` service account — no laptop, no Antigravity session, and no static
+API keys). Every storage mutation goes through `review.py`:
 
-1. Run `python3 collect.py`.
-2. Look at every new photo. Turn down ads, off-topic posts and anything that doesn't look like a real photo.
-   In `new-stories/items.json`, correct headlines, rooms and topics, and write a headline for each "[Write our own headline]".
-   - **Compare each photo with the ones in its article.** A site's main photo can be a mockup or an edited picture.
-     Use a real one from the same article instead, and set the story's `w` and `h` to the size of the small copy.
-   - Where the middle of a wide photo misses its subject, set the story's `focus`, from 0 (left edge) to 100 (right
-     edge). Phones crop the photo there.
-   - Where a story has a wide, large (`b: 1`) photo that makes a strong magazine cover (a beautiful house, room,
-     furniture or design piece — not a portrait, mockup or busy shot), set `"cover": true`. The website shows the newest
-     marked story on its top cover, falling back to the newest wide non-DIY story if none are marked.
-3. Publish the good ones: `python3 review.py publish ID ID … --yes`. Photos go up first, then `items.json`, replaced
-   [only if it hasn't changed since it was read](https://docs.cloud.google.com/storage/docs/request-preconditions).
-   One bad story stops the whole batch, and each problem is named.
-4. Turn down the others, once for each reason: `python3 review.py turn-down ID … --reason "an ad" --yes`. This notes
-   them in `removed.json`.
-5. Remove stories over a year old: `python3 review.py retire --yes`. It notes them in `removed.json`, takes them off
-   `items.json`, then deletes their photos.
-6. Run `python3 review.py check`. It must say all is well.
-7. Tell the owner in a line or two what changed. That is news, not a question.
+1. Runs `collect.py` logic against `LIVE_BUCKET` into a temporary directory, skipping stories already in `site/items.json`
+   or `removed.json` and articles over a year old.
+2. Inspects every new photo via Vertex AI (multimodal vision):
+   - Turns down ads, sponsored posts, off-topic posts, collages, and anything that doesn't look like a real photo.
+   - Verifies or fixes headlines, rooms, and topics, and writes a factual headline for each "[Write our own headline]".
+   - Sets `focus` (0–100) where the middle of a wide photo misses its subject for narrow phone crops.
+   - Sets `"cover": true` on standout wide, large (`b: 1`, `w > h`) photos of a beautiful house, room, furniture, or
+     design piece. The website shows the newest marked story on its top cover, falling back to the newest wide non-DIY
+     story if none are marked.
+3. Publishes approved stories through `review.publish` (photos first, then `items.json` with generation precondition).
+4. Notes turned-down stories in `removed.json` through `review.turn_down`.
+5. Removes stories over a year old through `review.retire`.
+6. Runs `review.check` to verify bucket integrity.
 
-Changes show on the website within about a minute.
+Changes show on the website within about a minute. Logs and failures are recorded in Cloud Logging.
 
-When something has to change, go or come back:
+When an operator needs to make an ad-hoc fix, take-down, or restore manually (`LIVE_BUCKET` and `PROJECT_ID` set, using
+keyless `reviewer` impersonation):
 
 - **A wrong headline, topic, room, crop or cover choice:** `python3 review.py correct ID --headline "…" --yes`. Also
   `--topic`, `--rooms`, `--focus` and `--cover`/`--no-cover`; `--rooms none` and `--focus none` clear them.
@@ -127,7 +125,8 @@ When something has to change, go or come back:
 - Deploys are controlled by `/team-lead` and run from a clean, up-to-date checkout of `main` via `infra/deploy.sh`
   and `cloudbuild.yaml`.
 - Cloud Build fetches the exact verified `main` commit from GitHub and runs as the `builder` service account,
-  updating only the container image on Cloud Run so its settings stay intact.
+  updating only the container images on the website Cloud Run service and the `vitrine-curator` Cloud Run Job so their
+  settings stay intact.
 - Deploys never run for pull requests, because the repository is public.
 - There is no automatic Cloud Build trigger, and GitHub never holds a Google key.
 
@@ -153,25 +152,29 @@ When something has to change, go or come back:
 
 ## Who may do what
 
-Names are placeholders. Give each identity only these roles, on the bucket or service, never on the whole project.
+Names are placeholders. Give each identity only these roles, on the bucket or service, never on the whole project
+(except where Google requires a project-level role, noted below).
 [Storage roles](https://docs.cloud.google.com/storage/docs/access-control/iam-roles),
 [Cloud Run roles](https://docs.cloud.google.com/run/docs/reference/iam/roles).
 
 | Identity | May do | Role |
 |---|---|---|
-| `website` | Read the bucket. Only `site/` is mounted | Storage Object Viewer |
-| `reviewer` | Read, add, replace, delete and restore files in the bucket | Storage Object User |
-| `builder` | Build the code and update the website | Artifact Registry Writer, Cloud Run Developer, Service Account User (on `website`) and Logs Writer |
+| `website` | Read the bucket. Only `site/` is mounted | Storage Object Viewer (on bucket) |
+| `reviewer` | Run the weekly curator job: read/write/restore bucket files and call Vertex AI | Storage Object User (on bucket), Vertex AI User (on project) |
+| `scheduler` | Trigger the weekly `vitrine-curator` Cloud Run Job | Cloud Run Invoker (on curator job only) |
+| `builder` | Build code and update the website service and curator job | Artifact Registry Writer, Cloud Run Developer (on service and curator job), Service Account User (on `website` and `reviewer`), Logs Writer |
 
 Visitors need no identity. They reach the website, never the bucket.
 
-**No static service-account keys are used anywhere.** The owner's Google account gets `roles/iam.serviceAccountTokenCreator`
-on `reviewer` only, and `storage.py` mints a short-lived OAuth access token (15 minutes) via Google's IAM Credentials
-API (`iamcredentials.googleapis.com`) using the active Google Cloud session.
+**No static service-account keys or API keys are used anywhere.** Inside Cloud Run, `curate.py` and `storage.py`
+authenticate directly as the attached `reviewer` service account via the Cloud Run metadata server. For ad-hoc manual
+operator runs of `review.py`, the owner's Google account gets `roles/iam.serviceAccountTokenCreator` on `reviewer` only,
+and `storage.py` mints a short-lived OAuth access token (15 minutes) via Google's IAM Credentials API
+(`iamcredentials.googleapis.com`).
 
 - `reviewer` can't change bucket settings, so it can't shorten the 90-day undo.
 - Tokens expire automatically and are never stored in files, environment secrets, or external settings.
-- To revoke access: remove the `roles/iam.serviceAccountTokenCreator` binding on `reviewer`, then restore any affected files.
+- To revoke manual impersonation access: remove the `roles/iam.serviceAccountTokenCreator` binding on `reviewer`, then restore any affected files.
 
 ## Costs a month
 

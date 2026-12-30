@@ -11,6 +11,8 @@
 # Optional environment variables:
 #   REGION           Google Cloud region (default: us-central1)
 #   SERVICE          Cloud Run service name (default: vitrine)
+#   CURATOR_JOB      Cloud Run Job name (default: vitrine-curator)
+#   SCHEDULER_JOB    Cloud Scheduler job name (default: vitrine-weekly-curate)
 
 set -euo pipefail
 
@@ -28,6 +30,8 @@ require_env BUCKET
 
 REGION="${REGION:-us-central1}"
 SERVICE="${SERVICE:-vitrine}"
+CURATOR_JOB="${CURATOR_JOB:-vitrine-curator}"
+SCHEDULER_JOB="${SCHEDULER_JOB:-vitrine-weekly-curate}"
 
 BILLING_FLAG=()
 if [[ -n "${CLOUDSDK_AUTH_ACCESS_TOKEN:-}${CLOUDSDK_AUTH_ACCESS_TOKEN_FILE:-}" ]]; then
@@ -751,6 +755,99 @@ else:
     )
 PY
 )
+fi
+
+# ---------------------------------------------------------------------------
+# 7. Autonomous weekly curator Cloud Run Job and Cloud Scheduler
+# ---------------------------------------------------------------------------
+echo "==> Checking weekly curator Cloud Run Job and Cloud Scheduler..."
+CURATOR_JSON="${TMPDIR_WORK}/curator-job.json"
+SCHEDULER_JSON="${TMPDIR_WORK}/scheduler-job.json"
+
+if gcloud run jobs describe "${CURATOR_JOB}" \
+  --region="${REGION}" \
+  --project="${PROJECT_ID}" \
+  ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
+  --format="json" \
+  --quiet >"${CURATOR_JSON}" 2>/dev/null; then
+  while IFS=$'\t' read -r status msg; do
+    if [[ "${status}" == "PASS" ]]; then
+      pass "${msg}"
+    else
+      fail "${msg}"
+    fi
+  done < <(PROJECT_ID="${PROJECT_ID}" BUCKET="${BUCKET}" python3 - "${CURATOR_JSON}" <<'PY'
+import json, os, sys
+
+with open(sys.argv[1], "r", encoding="utf-8") as fh:
+    job = json.load(fh)
+
+project_id = os.environ["PROJECT_ID"]
+bucket = os.environ["BUCKET"]
+tpl = (job.get("spec") or {}).get("template") or {}
+pod = ((tpl.get("spec") or {}).get("template") or {}).get("spec") or {}
+sa = pod.get("serviceAccountName") or ""
+containers = pod.get("containers") or []
+env = {e.get("name"): e.get("value") for c in containers for e in (c.get("env") or [])}
+
+expected_sa = f"reviewer@{project_id}.iam.gserviceaccount.com"
+if sa == expected_sa:
+    print("PASS\tCurator Cloud Run Job runs as the reviewer service account")
+else:
+    print("FAIL\tCurator Cloud Run Job does not run as the reviewer service account")
+
+if env.get("LIVE_BUCKET") == bucket and env.get("PROJECT_ID") == project_id:
+    print("PASS\tCurator Cloud Run Job has LIVE_BUCKET and PROJECT_ID configured")
+else:
+    print("FAIL\tCurator Cloud Run Job is missing expected LIVE_BUCKET or PROJECT_ID env vars")
+PY
+)
+else
+  fail "Curator Cloud Run Job could not be described"
+fi
+
+if gcloud scheduler jobs describe "${SCHEDULER_JOB}" \
+  --location="${REGION}" \
+  --project="${PROJECT_ID}" \
+  ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
+  --format="json" \
+  --quiet >"${SCHEDULER_JSON}" 2>/dev/null; then
+  while IFS=$'\t' read -r status msg; do
+    if [[ "${status}" == "PASS" ]]; then
+      pass "${msg}"
+    else
+      fail "${msg}"
+    fi
+  done < <(PROJECT_ID="${PROJECT_ID}" REGION="${REGION}" CURATOR_JOB="${CURATOR_JOB}" python3 - "${SCHEDULER_JSON}" <<'PY'
+import json, os, sys
+
+with open(sys.argv[1], "r", encoding="utf-8") as fh:
+    sched = json.load(fh)
+
+project_id = os.environ["PROJECT_ID"]
+region = os.environ["REGION"]
+curator_job = os.environ["CURATOR_JOB"]
+state = sched.get("state") or ""
+http_target = sched.get("httpTarget") or {}
+uri = http_target.get("uri") or ""
+sa = (http_target.get("oauthToken") or {}).get("serviceAccountEmail") or ""
+
+expected_uri = f"https://run.googleapis.com/v2/projects/{project_id}/locations/{region}/jobs/{curator_job}:run"
+expected_sa = f"scheduler@{project_id}.iam.gserviceaccount.com"
+
+if state == "ENABLED":
+    print("PASS\tWeekly Cloud Scheduler job is enabled")
+else:
+    print(f"FAIL\tWeekly Cloud Scheduler job state is {state or 'unknown'}, expected ENABLED")
+
+if uri == expected_uri and sa == expected_sa:
+    print("PASS\tWeekly Cloud Scheduler job targets the curator Cloud Run Job as scheduler SA")
+else:
+    print("FAIL\tWeekly Cloud Scheduler job URI or OAuth service account does not match curator job")
+PY
+)
+else
+  fail "Weekly Cloud Scheduler job could not be described"
 fi
 
 echo ""

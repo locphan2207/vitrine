@@ -9,6 +9,7 @@
 # Optional environment variables:
 #   REGION         Cloud Build and Cloud Run region (default: us-central1)
 #   SERVICE        Cloud Run service name (default: vitrine)
+#   CURATOR_JOB    Cloud Run Job name (default: vitrine-curator)
 #   ARTIFACT_REPO  Artifact Registry repository name (default: vitrine)
 #   GITHUB_OWNER   GitHub owner (default: locphan2207)
 #   GITHUB_REPO    GitHub repository name (default: vitrine)
@@ -22,6 +23,7 @@ fi
 
 REGION="${REGION:-us-central1}"
 SERVICE="${SERVICE:-vitrine}"
+CURATOR_JOB="${CURATOR_JOB:-vitrine-curator}"
 ARTIFACT_REPO="${ARTIFACT_REPO:-vitrine}"
 GITHUB_OWNER="${GITHUB_OWNER:-locphan2207}"
 GITHUB_REPO="${GITHUB_REPO:-vitrine}"
@@ -67,7 +69,7 @@ CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud builds submit \
   --region="${REGION}" \
   --config="${REPO_ROOT}/cloudbuild.yaml" \
   --service-account="projects/${PROJECT_ID}/serviceAccounts/builder@${PROJECT_ID}.iam.gserviceaccount.com" \
-  --substitutions="_REGION=${REGION},_REPO=${ARTIFACT_REPO},_SERVICE=${SERVICE},_TAG=${SHORT_SHA}" \
+  --substitutions="_REGION=${REGION},_REPO=${ARTIFACT_REPO},_SERVICE=${SERVICE},_CURATOR_JOB=${CURATOR_JOB},_TAG=${SHORT_SHA}" \
   --project="${PROJECT_ID}" \
   ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
   --quiet
@@ -79,4 +81,4 @@ REVISION="$(gcloud run services describe "${SERVICE}" \
   --format="value(status.latestReadyRevisionName)" \
   --quiet)"
 
-echo "==> Deployed Cloud Run revision: ${REVISION:-unknown} (commit ${SHORT_SHA})."
+echo "==> Deployed Cloud Run revision: ${REVISION:-unknown} and updated curator job ${CURATOR_JOB} (commit ${SHORT_SHA})."

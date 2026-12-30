@@ -29,8 +29,9 @@ for displaying a collection.
   Storage. That storage isn't set up yet, see "Stories and photos".
 - **Google Cloud Storage holds only the stories the website shows.** Stories from a site that asks for permission
   first stay only in the owner's private preview until it says yes.
-- **Never ask the owner to approve stories.** A weekly review session collects once a week, looks at every new photo
-  itself and publishes the good ones.
+- **Never ask the owner to approve stories.** A weekly Cloud Run Job (`curate.py`, triggered by Cloud Scheduler in
+  Google Cloud) collects once a week, inspects every new photo via Vertex AI, and publishes the good ones autonomously —
+  with zero dependency on Antigravity or the owner's laptop.
 - **Stories are shown for one year.** The weekly run removes any whose article is over 365 days old from the website
   and the bucket. The limit is `MAX_AGE_DAYS` in `collect.py`.
 - **No secrets in the repository, which is public.** No tokens, `.env` files, account IDs or private links.
@@ -43,27 +44,30 @@ for displaying a collection.
 |---|---|
 | `site/index.html` | The whole website: page, styles and script in one file. No build step. It asks for `items.json` and `img/…` next to itself. Named values at the top of its script set the fewest stories a room needs (`MIN_STORIES`), each room's door photo (`ROOMS`) and which part of a photo phones show (`FOCUS`). A story can set its own with `focus` in `items.json`, a number from 0 (left edge) to 100 (right edge), and mark a standout wide, large photo (house, room, furniture or design item) with `cover: true` for the top cover, so a new story needs no code change |
 | `content/` | The stories, `items.json`, and their photos, `img/`. Ignored by git, so a fresh copy of the repository doesn't have it |
-| `collect.py` | Reads the feeds in `sources.json`, adds new articles to `content/items.json`, saves a small and a large photo. With `LIVE_BUCKET` set it finds stories for the weekly review instead |
+| `collect.py` | Reads the feeds in `sources.json`, adds new articles to `content/items.json`, saves a small and a large photo. With `LIVE_BUCKET` set it finds stories for the weekly curator instead |
+| `curate.py`, `curator/Dockerfile` | The autonomous weekly curator Cloud Run Job. Triggered weekly by Cloud Scheduler inside Google Cloud, it collects new stories, inspects each photo via Vertex AI, sets `cover`/`focus`/rooms/topics/headlines, publishes/turns down/retires via `review.py`, and verifies the bucket |
 | `review.py` | The review tool. Makes every change to the stored stories: publish, correct, turn down, retire, take down, restore and check. Never edit the lists by hand |
-| `storage.py` | Reads and writes files in Google Cloud Storage, for `collect.py` and `review.py`. Uses keyless short-lived `reviewer` impersonation via Google Cloud; holds no static key |
-| `tests/test_*.py`, `tests/fake_storage.py` | Tests of the collector, the review tool and the storage file, with made-up feeds and a stand-in for Google's storage |
+| `storage.py` | Reads and writes files in Google Cloud Storage, for `collect.py`, `curate.py` and `review.py`. Uses the Cloud Run metadata server inside Cloud Run, or keyless short-lived `reviewer` impersonation locally; holds no static key |
+| `tests/test_*.py`, `tests/fake_storage.py` | Tests of the collector, curator, review tool and storage file, with made-up feeds and local stand-ins for Google's storage and Vertex AI |
 | `tests/check.js` | Browser check of every page at desktop and phone size, and of a room with too few stories, a story's own `focus`, cover selection, no stories and failed loading |
 | `server/` | The small web server that will run the public website. It sends the page, `items.json`, `robots.txt` and photos, and answers "not found" to everything else |
-| `infra/` | Google Cloud setup and deploy scripts (`setup.sh`, `deploy.sh`, `check.sh`). Configured through environment variables; hold no project IDs, account IDs or keys |
-| `cloudbuild.yaml` | Cloud Build steps run by `infra/deploy.sh` from clean, up-to-date `main` (controlled by `/team-lead`, never on pull requests): builds `server/Dockerfile`, pushes the image to Artifact Registry and updates the Cloud Run service without changing its settings |
+| `infra/` | Google Cloud setup and deploy scripts (`setup.sh`, `deploy.sh`, `check.sh`) for the website Cloud Run service, weekly curator Cloud Run Job, and Cloud Scheduler. Configured through environment variables; hold no project IDs, account IDs or keys |
+| `cloudbuild.yaml` | Cloud Build steps run by `infra/deploy.sh` from clean, up-to-date `main` (controlled by `/team-lead`, never on pull requests): builds `server/Dockerfile` and `curator/Dockerfile`, pushes the images to Artifact Registry and updates the Cloud Run service and curator job without changing their settings |
 | `docs/sources.md` | The sites we collect from, the ones to ask first, and the ones turned down, with why |
 | `docs/infrastructure.md` | The design for running Vitrine in Google Cloud. Approved 29 December 2026, not built yet |
 | `design-options/`, `index-photo-wall.html` | Earlier designs, for reference only. Their preview pictures aren't in the repository |
 
 ```bash
 python3 collect.py                  # new articles (needs Pillow)
-LIVE_BUCKET=name python3 collect.py # only stories the website hasn't had, in new-stories/, for the weekly review
+LIVE_BUCKET=name python3 collect.py # only stories the website hasn't had, in new-stories/
+LIVE_BUCKET=name PROJECT_ID=proj python3 curate.py  # dry-run the autonomous weekly curator (add --yes to apply)
 LIVE_BUCKET=name python3 review.py --help  # change the stored stories; nothing changes without --yes
-python3 -m unittest discover tests  # the collector's, review tool's and storage tests; they never touch Google
+python3 -m unittest discover tests  # the collector's, curator's, review tool's and storage tests; they never touch Google
 node tests/check.js /tmp/shots      # needs Playwright, content/ and an existing folder
 go -C server test .                 # the server's tests (needs Go 1.27)
 STORIES_DIR=../content go -C server run .          # the website at http://localhost:8080
 docker build -f server/Dockerfile -t vitrine .     # the server's image, built from here
+docker build -f curator/Dockerfile -t vitrine-curator .  # the curator job's image, built from here
 ```
 
 - Rooms and topics for new articles are guessed from headlines and tags. The first 132 were corrected
@@ -74,14 +78,14 @@ docker build -f server/Dockerfile -t vitrine .     # the server's image, built f
 - Of the preview's 196 stories, 72 may be shown. The other 124 are from sites that ask for permission first (93)
   or were dropped (16 from Addicted 2 Decorating, 15 from My Scandinavian Home).
 - If a site in `sources.json` sets `"own_headline": true` (for sites whose rules forbid copying their text), its
-  new stories arrive titled "[Write our own headline]". Open the article and write one at review; `tests/check.js`
+  new stories arrive titled "[Write our own headline]". The curator writes a truthful one at review; `tests/check.js`
   fails until then.
 - With `LIVE_BUCKET`, `collect.py` skips stories in the bucket's `site/items.json` and `removed.json` (turned down,
   too old or taken down) and never writes to the bucket. If a feed failed it ends with an error that names it, after
   saving the others' stories.
 - `review.py` shows only stories from sites in `sources.json` or its own `ALSO_ALLOWED` list, for a site that says
   yes but isn't collected from. Taking a quiet site out of `sources.json` while its stories are shown needs a line there.
-- The weekly session isn't scheduled yet. New stories are never reviewed as a branch or a PR.
+- New stories are never reviewed as a branch or a PR.
 
 ## Stories and photos
 

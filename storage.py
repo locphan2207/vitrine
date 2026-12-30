@@ -4,7 +4,8 @@ Every write names the version it may replace, so nothing is overwritten by accid
 safe to send again. A version's number is called its generation; 0 means "there must be no file yet".
 
 It holds no static key. Against real Google Cloud Storage (when STORAGE_ENDPOINT is unset), it obtains a
-short-lived OAuth Bearer token through keyless Google Cloud service-account impersonation via the IAM
+short-lived OAuth Bearer token directly from the Cloud Run metadata server when running inside Cloud Run
+(CLOUD_RUN_JOB or K_SERVICE set), or through keyless Google Cloud service-account impersonation via the IAM
 Credentials API using the active gcloud session (target: REVIEWER_SA, or reviewer@$PROJECT_ID.iam.gserviceaccount.com
 when PROJECT_ID is set), falling back to gcloud's own access token or STORAGE_ACCESS_TOKEN if explicitly set.
 The standard HTTPS_PROXY and SSL_CERT_FILE settings apply.
@@ -113,10 +114,30 @@ def _gcloud_token():
     if not token: raise StorageError("couldn't get gcloud access token: empty response")
     return token
 
-def _impersonate(sa, project):
+def _metadata_token():
+    """Short-lived token for the attached Cloud Run service account, with no static key or gcloud CLI."""
+    host = os.environ.get('GCE_METADATA_HOST', '').strip() or 'metadata.google.internal'
+    url = f'http://{host}/computeMetadata/v1/instance/service-accounts/default/token'
+    req = urllib.request.Request(url, headers={'Metadata-Flavor': 'Google'})
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=15) as r:
+            out = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        e.close()
+        err = NotAllowed if e.code in (401, 403) else StorageError
+        raise err(f"couldn't get Cloud Run metadata token: {e.code} {e.reason}") from None
+    except (OSError, http.client.HTTPException, ValueError) as e:
+        raise StorageError(f"couldn't get Cloud Run metadata token: {getattr(e, 'reason', e) or type(e).__name__}") from None
+    token = out.get('access_token')
+    if not token: raise StorageError("couldn't get Cloud Run metadata token: missing access_token")
+    try: lifetime = max(int(out.get('expires_in', 300)), 60)
+    except (TypeError, ValueError): lifetime = 300
+    return token, time.time() + lifetime
+
+def _impersonate(sa, project, scope=TOKEN_SCOPE):
     base = _gcloud_token()
     url = f'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{quote(sa, safe="")}:generateAccessToken'
-    body = json.dumps({'scope': [TOKEN_SCOPE], 'lifetime': f'{TOKEN_LIFETIME}s'}).encode()
+    body = json.dumps({'scope': [scope], 'lifetime': f'{TOKEN_LIFETIME}s'}).encode()
     headers = {'Authorization': f'Bearer {base}', 'Content-Type': 'application/json'}
     if project: headers['X-Goog-User-Project'] = project
     req = urllib.request.Request(url, body, headers, method='POST')
@@ -136,19 +157,26 @@ def _impersonate(sa, project):
         except ValueError: pass
     return token, expires
 
-def _access_token():
+def access_token(scope=TOKEN_SCOPE):
     global _TOKEN_CACHE
     explicit = os.environ.get('STORAGE_ACCESS_TOKEN', '').strip()
     if explicit: return explicit
+    in_cloud_run = bool(os.environ.get('CLOUD_RUN_JOB') or os.environ.get('K_SERVICE'))
     project = os.environ.get('PROJECT_ID', '').strip()
     sa = os.environ.get('REVIEWER_SA', '').strip() or (f'reviewer@{project}.iam.gserviceaccount.com' if project else '')
     if sa and not project: project = _project_from_sa(sa)
-    key, now = (sa, project), time.time()
+    key = ('metadata',) if in_cloud_run else ('local', sa, project, scope)
+    now = time.time()
     with _TOKEN_LOCK:
         if _TOKEN_CACHE and _TOKEN_CACHE[0] == key and now < _TOKEN_CACHE[2] - 60: return _TOKEN_CACHE[1]
-        token, expires = _impersonate(sa, project) if sa else (_gcloud_token(), now + 300)
+        if in_cloud_run: token, expires = _metadata_token()
+        elif sa: token, expires = _impersonate(sa, project, scope)
+        else: token, expires = _gcloud_token(), now + 300
         _TOKEN_CACHE = (key, token, expires)
         return token
+
+def _access_token():
+    return access_token(TOKEN_SCOPE)
 
 def _call(method, path, query, doing, data=None, kind=None):
     endpoint = os.environ.get('STORAGE_ENDPOINT')
