@@ -3,6 +3,7 @@
 <title>Vitrine</title>
 <meta name="claude:search" content="A site that collects interior design, house makeover, home tour and DIY articles from magazines and blogs in one place. It opens on a magazine cover, then arched doors lead into the kitchen, living room, dining room, bathroom, bedroom and outdoors, each with full-screen photos and links to the original articles. Home inspiration, room ideas, decorating reading list.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2080%2080%22%3E%3Cstyle%3E%40media(prefers-color-scheme%3Adark)%7B.a%7Bfill%3A%23FFFFFF%7D.b%7Bfill%3A%2374B0B2%7D.c%7Bfill%3A%23141414%7D%7D%3C%2Fstyle%3E%3Cpath%20class%3D%22a%22%20d%3D%22M10%2068V33a19%2019%200%200%201%2038%200v35Z%22%20fill%3D%22%23141414%22%2F%3E%3Cpath%20class%3D%22b%22%20d%3D%22M32%2068V33a19%2019%200%200%201%2038%200v35Z%22%20fill%3D%22%234A7C7E%22%20fill-opacity%3D%22.75%22%2F%3E%3Cpath%20class%3D%22c%22%20d%3D%22M40%2022.8A19%2019%200%200%201%2048%2033v35h-3.2V33.4a16.5%2016.5%200%200%200-6.4-9Z%22%20fill%3D%22%23fff%22%20fill-opacity%3D%22.45%22%2F%3E%3C%2Fsvg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Bodoni+Moda:opsz,wght@6..96,500&display=swap">
 <style>
 :root{color-scheme:light;--serif:"Bodoni Moda",Didot,serif;--ink:#141414}
@@ -38,10 +39,14 @@ nav{display:flex;flex-wrap:wrap;justify-content:center;gap:0 30px;padding:14px 4
 /* a story left alone on the last row sits large in the middle */
 .p a:last-child:is(:nth-child(7n+3),:nth-child(7n+6)){grid-column:3/11}.p a:last-child:is(:nth-child(7n+3),:nth-child(7n+6)) img{aspect-ratio:3/2}.p a:last-child:is(:nth-child(7n+3),:nth-child(7n+6)) h3{font-size:clamp(34px,4.2vw,62px)}}
 @media(max-width:700px){.d{display:grid;grid-template-columns:repeat(6,1fr);height:auto}.d a{height:210px;grid-column:span 2}/* no gap when a row isn't full */.d a:last-child:nth-child(3n+1){grid-column:span 6}.d a:nth-last-child(2):nth-child(3n+1),.d a:nth-last-child(2):nth-child(3n+1)~a,.d a:first-child:nth-last-child(4),.d a:first-child:nth-last-child(4)~a{grid-column:span 3}.d span{left:12px;font-size:19px;bottom:12px}nav{gap:0 20px}nav>*{font-size:18px}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* colophon */
+footer{margin:0 4vw;padding:clamp(44px,6vw,72px) 0 clamp(48px,7vw,80px);border-top:1px solid rgba(20,20,20,.12);display:flex;justify-content:center}footer[hidden]{display:none}
+.mark{display:inline-flex;flex-direction:column;align-items:center;gap:10px;color:var(--ink)}.mark svg{display:block;width:36px;height:36px;overflow:visible}.mark .pane{transition:transform .45s cubic-bezier(.2,.8,.2,1)}.mark span{font:500 22px/1 var(--serif);letter-spacing:-.01em}@media(hover:hover){.mark:hover .pane{transform:translateX(2px)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}.mark:hover .pane{transform:none}}
 </style></head><body><main id="app"></main>
+<footer id="ft" hidden><div class="mark"><svg viewBox="0 0 80 80" width="36" height="36" aria-hidden="true"><path d="M10 68V33a19 19 0 0 1 38 0v35Z" fill="#141414"/><path class="pane" d="M32 68V33a19 19 0 0 1 38 0v35Z" fill="#4A7C7E" fill-opacity=".75"/><path d="M40 22.8A19 19 0 0 1 48 33v35h-3.2V33.4a16.5 16.5 0 0 0-6.4-9Z" fill="#fff" fill-opacity=".45"/></svg><span>Vitrine</span></div></footer>
 <script>
-const app=document.getElementById('app'),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const app=document.getElementById('app'),ft=document.getElementById('ft'),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const KINDS=['All','Makeovers','DIY','Home tours','Decorating','Products'];
 // A room with fewer stories than this is hidden everywhere. Its stories stay on the home page.
 const MIN_STORIES=3;
@@ -98,7 +103,7 @@ function room(n){
 <nav aria-label="Rooms">${open.map(m=>`<a href="#${slug(m)}" ${m===n?'aria-current="page"':''}>${m}</a>`).join('')}</nav><div class="stack ${n==='Bedroom'?'bed':''}">${big.map(full).join('')}</div>${spread(a.filter(x=>!big.includes(x)))}`;
 }
 let homeY=0,at=null;
-function route(){const n=open.find(n=>slug(n)===location.hash.slice(1));if(at===null&&n)homeY=innerHeight;n?room(n):home();scrollTo(0,n?0:homeY);at=n||''}
+function route(){const n=open.find(n=>slug(n)===location.hash.slice(1));if(at===null&&n)homeY=innerHeight;n?room(n):home();ft.hidden=false;scrollTo(0,n?0:homeY);at=n||''}
 addEventListener('scroll',()=>{if(at==='')homeY=scrollY},{passive:true});
 addEventListener('hashchange',()=>{if(all.length)route()});
 app.addEventListener('click',e=>{const k=e.target.closest('[data-k]'),m=e.target.closest('.more'),s=document.getElementById('stories');
