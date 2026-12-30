@@ -15,7 +15,7 @@
 #   CURATOR_SCHEDULE     Cron schedule for weekly curation (default: 0 15 * * 0)
 #   CURATOR_TIME_ZONE    IANA time zone for CURATOR_SCHEDULE (default: Etc/UTC)
 #   VERTEX_LOCATION      Vertex AI location for the curator (default: global)
-#   CURATOR_MODEL        Vertex AI publisher model ID for the curator (default: gemini-3.8-flash)
+#   CURATOR_MODEL        Vertex AI publisher model ID for the curator (default: gemini-4-neon)
 #   ARTIFACT_REPO        Artifact Registry repository name (default: vitrine)
 #   GITHUB_OWNER         GitHub owner for Cloud Build initial image (default: locphan2207)
 #   GITHUB_REPO          GitHub repo for Cloud Build initial image (default: vitrine)
@@ -45,7 +45,7 @@ SCHEDULER_JOB="${SCHEDULER_JOB:-vitrine-weekly-curate}"
 CURATOR_SCHEDULE="${CURATOR_SCHEDULE:-0 15 * * 0}"
 CURATOR_TIME_ZONE="${CURATOR_TIME_ZONE:-Etc/UTC}"
 VERTEX_LOCATION="${VERTEX_LOCATION:-global}"
-CURATOR_MODEL="${CURATOR_MODEL:-gemini-3.8-flash}"
+CURATOR_MODEL="${CURATOR_MODEL:-gemini-4-neon}"
 ARTIFACT_REPO="${ARTIFACT_REPO:-vitrine}"
 GITHUB_OWNER="${GITHUB_OWNER:-locphan2207}"
 GITHUB_REPO="${GITHUB_REPO:-vitrine}"

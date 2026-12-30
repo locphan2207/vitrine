@@ -169,7 +169,7 @@ class CurateEndToEnd(unittest.TestCase):
         with FakeVertex(vertex_handler) as vertex, \
              mock.patch.dict(os.environ, {'STORAGE_ENDPOINT': self.fake.url('reviewer'), 'VERTEX_ENDPOINT': vertex.url}), \
              mock.patch('collect.collect', side_effect=fake_collect):
-            summary = curate.curate('live', 'demo-proj', location='global', model='gemini-3.8-flash', apply=True)
+            summary = curate.curate('live', 'demo-proj', location='global', apply=True)
 
         self.assertEqual(summary, {'collected': 3, 'published': 1, 'turned_down': 1, 'skipped': 1, 'failed_feeds': []})
         shown = json.loads(self.fake.get('live', 'site/items.json'))
@@ -186,7 +186,7 @@ class CurateEndToEnd(unittest.TestCase):
         self.assertNotIn(broken_id, {x['id'] for x in shown})
         self.assertNotIn(broken_id, {x['id'] for x in removed})
         self.assertEqual(len(vertex.calls), 3)
-        self.assertTrue(vertex.calls[0][0].endswith('/v1/projects/demo-proj/locations/global/publishers/google/models/gemini-3.8-flash:generateContent'))
+        self.assertTrue(vertex.calls[0][0].endswith('/v1/projects/demo-proj/locations/global/publishers/google/models/gemini-4-neon:generateContent'))
 
     def test_dry_run_changes_nothing_in_storage(self):
         good_id = '00000000b1'

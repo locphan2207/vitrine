@@ -11,7 +11,7 @@ Required environment variables:
 
 Optional environment variables:
   VERTEX_LOCATION  Vertex AI location (default: global)
-  CURATOR_MODEL    Vertex AI publisher model ID (default: gemini-3.8-flash)
+  CURATOR_MODEL    Vertex AI publisher model ID (default: gemini-4-neon)
   VERTEX_ENDPOINT  Override Vertex AI base URL (for offline tests)
   CONTENT_DIR      Keep collected files in a specific local folder instead of a temporary directory
 
@@ -21,7 +21,7 @@ import argparse, base64, collections, http.client, json, math, os, pathlib, re, 
 from types import SimpleNamespace
 import collect, review, storage
 
-DEFAULT_MODEL = 'gemini-3.8-flash'
+DEFAULT_MODEL = 'gemini-4-neon'
 DEFAULT_LOCATION = 'global'
 CLOUD_PLATFORM_SCOPE = 'https://www.googleapis.com/auth/cloud-platform'
 TRIES = 3
