@@ -2,7 +2,7 @@
 
   python3 review.py check [--folder F]                  is everything as it should be? With a folder, is it the same as there?
   python3 review.py publish ID... | --all               show stories from new-stories/, or from --folder F
-  python3 review.py correct ID --headline "..."         change a shown story. Also --topic, --rooms and --focus
+  python3 review.py correct ID --headline "..."         change a shown story. Also --topic, --rooms, --focus and --cover/--no-cover
   python3 review.py turn-down ID... --reason "an ad"    never collect these new stories again
   python3 review.py retire                              remove the stories over a year old
   python3 review.py take-down ID... --reason "asked"    remove stories from the website. --site "Name" takes a whole site
@@ -106,7 +106,11 @@ def faults(x):
     if not isinstance(rooms, list) or any(r not in ROOMS for r in rooms): out.append(f"its rooms are {rooms!r}, not a list from {', '.join(ROOMS)}")
     if not number(focus) or not 0 <= focus <= 100: out.append(f'its focus is {focus!r}, not a number from 0 to 100')
     if x.get('b', 0) not in (0, 1): out.append(f"its b is {x['b']!r}, not 1")
-    if not all(number(x.get(k)) and x[k] > 0 for k in 'wh'): out.append('its w and h are not the size of its photo')
+    sized = all(number(x.get(k)) and x[k] > 0 for k in 'wh')
+    if not sized: out.append('its w and h are not the size of its photo')
+    cover = x.get('cover', False)
+    if not isinstance(cover, bool): out.append(f"its cover is {cover!r}, not true or false")
+    elif cover and (x.get('b') != 1 or (sized and x['w'] <= x['h'])): out.append("it can't be a cover without a wide, large photo")
     try: json.dumps(x, ensure_ascii=False).encode()
     except UnicodeEncodeError: out.append('it holds a broken letter')
     return out
@@ -208,13 +212,14 @@ def publish(bucket, args):
 
 def correct(bucket, args):
     """Change only the fields that were named, in the newest version of the story."""
-    given = {'title': args.headline, 'kind': args.topic, 'rooms': args.rooms, 'focus': args.focus}
+    given = {'title': args.headline, 'kind': args.topic, 'rooms': args.rooms, 'focus': args.focus, 'cover': args.cover}
     new = {k: v for k, v in given.items() if v is not None}
     if new.get('rooms') == ['none']: new['rooms'] = []
-    called = {'title': 'headline', 'kind': 'topic', 'rooms': 'rooms', 'focus': 'focus'}
+    called = {'title': 'headline', 'kind': 'topic', 'rooms': 'rooms', 'focus': 'focus', 'cover': 'cover'}
     def corrected(x):
         x = {**x, **new}
         if x.get('focus') == 'none': del x['focus']
+        if x.get('cover') is False: del x['cover']
         return x
 
     def find(items):
@@ -384,10 +389,11 @@ def main():
     command(check, 'check', 'Look for anything wrong. Changes nothing.', folder='')
     c = command(publish, 'publish', 'Show new stories on the website.', folder=new)
     c.add_argument('ids', nargs='*', metavar='ID'); c.add_argument('--all', action='store_true', help='every story in the folder')
-    k = command(correct, 'correct', 'Change the headline, topic, rooms or focus of a story on the website.')
+    k = command(correct, 'correct', 'Change the headline, topic, rooms, focus or cover of a story on the website.')
     k.add_argument('id', metavar='ID'); k.add_argument('--headline', type=filled); k.add_argument('--topic', help=', '.join(KINDS))
     k.add_argument('--rooms', nargs='+', metavar='ROOM', help=f"all its rooms, or none: {', '.join(ROOMS)}")
     k.add_argument('--focus', type=focus, help='from 0 (left edge) to 100 (right edge), or none to clear it')
+    k.add_argument('--cover', action=argparse.BooleanOptionalAction, default=None, help='mark or clear as a cover photo')
     command(turn_down, 'turn-down', 'Note new stories as unwanted, so they are not collected again.', folder=new, reason=True).add_argument('ids', nargs='+', metavar='ID')
     command(retire, 'retire', 'Remove the stories over a year old.')
     t = command(take_down, 'take-down', 'Remove stories from the website.', reason=True)
@@ -396,7 +402,7 @@ def main():
     r.add_argument('file', help=f'such as {ITEMS}'); r.add_argument('--version', type=int, help='which one; leave it out to see them')
     args = p.parse_args()
     if args.command == 'publish' and bool(args.ids) == args.all: c.error('name the stories by id, or use --all')
-    if args.command == 'correct' and (args.headline, args.topic, args.rooms, args.focus) == (None,) * 4: k.error('name what to change: --headline, --topic, --rooms or --focus')
+    if args.command == 'correct' and (args.headline, args.topic, args.rooms, args.focus, args.cover) == (None,) * 5: k.error('name what to change: --headline, --topic, --rooms, --focus or --cover/--no-cover')
     if args.command == 'take-down' and bool(args.ids) == bool(args.site): t.error('name the stories by id, or use --site')
     bucket = os.environ.get('LIVE_BUCKET')
     if not bucket: sys.exit('Nothing was changed: set LIVE_BUCKET to the name of the bucket behind the website.')

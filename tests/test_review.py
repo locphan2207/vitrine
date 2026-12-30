@@ -114,9 +114,9 @@ class ReviewCase(unittest.TestCase):
 
 class Publish(ReviewCase):
     def test_the_first_stories(self):
-        self.save(story(A, 20), story(B, 5, focus=0, b=0), story(C, 10))
+        self.save(story(A, 20), story(B, 5, focus=0, b=0), story(C, 10, cover=True))
         self.ok('publish', '--all', '--yes')
-        self.assertEqual(self.list(), [story(B, 5, focus=0, b=0), story(C, 10), story(A, 20)])
+        self.assertEqual(self.list(), [story(B, 5, focus=0, b=0), story(C, 10, cover=True), story(A, 20)])
         self.assertEqual({n for n in self.fake.names('live') if n.startswith('site/')}, {'site/', 'site/img/', ITEMS, small(A), big(A), small(B), small(C), big(C)})
         self.assertEqual(self.fake.live['live'][small(A)]['contentType'], 'image/jpeg')
         self.assertIn('The website shows 3.', self.out)
@@ -157,6 +157,8 @@ class Publish(ReviewCase):
                           "topic is 'All'": dict(kind='All'), "topic is {}": dict(kind={}), "rooms are ['Attic']": dict(rooms=['Attic']), "rooms are 'Kitchen'": dict(rooms='Kitchen'),
                           'rooms are None': dict(rooms=None), 'rooms are [{}]': dict(rooms=[{}]), 'focus is 101': dict(focus=101), "focus is '40'": dict(focus='40'), 'focus is True': dict(focus=True),
                           'focus is None': dict(focus=None), "can't be understood": dict(focus=nan), "b is 'yes'": dict(b='yes'),
+                          "cover is 'yes'": dict(cover='yes'), 'cover is 1': dict(cover=1), 'cover is None': dict(cover=None),
+                          "can't be a cover": dict(cover=True, b=0),
                           'should be 40 and 30': dict(w=30, h=40), 'w and h are not': dict(w=None), 'broken letter': dict(title='\ud800'), 'id is not 10': dict(id='../../x')}.items():
             with self.subTest(says):
                 self.save(story(A), story(B) | bad)
@@ -218,19 +220,21 @@ class Correct(ReviewCase):
         self.ok('correct', A, '--headline', ' Écru, "at last" ', '--yes')
         self.assertIn("""the headline of 00000000a0 from 'Story 0' to 'Écru, "at last"'""", self.out)
         self.assertEqual(self.list(), [story(A, focus=20, title='Écru, "at last"'), story(B)])
-        self.ok('correct', A, '--rooms', 'Bedroom', 'Living room', '--topic', 'Home tours', '--focus', '33.5', '--yes')
-        now = story(A, focus=33.5, title='Écru, "at last"', rooms=['Bedroom', 'Living room'], kind='Home tours')
+        self.ok('correct', A, '--rooms', 'Bedroom', 'Living room', '--topic', 'Home tours', '--focus', '33.5', '--cover', '--yes')
+        now = story(A, focus=33.5, title='Écru, "at last"', rooms=['Bedroom', 'Living room'], kind='Home tours', cover=True)
         self.assertEqual(self.list(), [now, story(B)])
-        self.ok('correct', A, '--rooms', 'none', '--focus', 'none', '--yes'); del now['focus']
+        self.ok('correct', A, '--rooms', 'none', '--focus', 'none', '--no-cover', '--yes'); del now['focus'], now['cover']
         self.assertEqual(self.list(), [now | dict(rooms=[]), story(B)])
         self.assertEqual({n: f for n, f in self.fake.files('live').items() if n.endswith('.jpg')}, photos)
         self.ok('correct', A, '--focus', '0', '--yes'); self.assertEqual(self.list()[0]['focus'], 0); self.ok('check')
 
     def test_refusals(self):
-        self.show(story(A), removed=[B])
+        self.show(story(A), story(D, b=0), story(E, w=30, h=40), removed=[B])
         for says, args in {'still to be written': ('--headline', collect.TO_WRITE), "topic is 'All'": ('--topic', 'All'), "rooms are ['Attic']": ('--rooms', 'Attic'),
                            "['none', 'Kitchen']": ('--rooms', 'none', 'Kitchen'), 'focus is 101': ('--focus', '101'), 'focus is -1': ('--focus=-1',)}.items():
             with self.subTest(says): self.refused('correct', A, *args, '--yes', says=says)
+        self.refused('correct', D, '--cover', '--yes', says="can't be a cover")
+        self.refused('correct', E, '--cover', '--yes', says="can't be a cover")
         self.refused('correct', C, '--focus', '5', '--yes', says=f'{C} is not on the website')
         self.refused('correct', B, '--focus', '5', '--yes', says=f'{B} was removed')
         before = self.fake.files('live')
@@ -434,7 +438,7 @@ class Check(ReviewCase):
 
 class EveryCommand(ReviewCase):
     """Every changing command from the same start: A and B shown, C too old, D and E new, and undo of an emptied list."""
-    COMMANDS = {'publish': ('publish', D, E, '--yes'), 'correct': ('correct', A, '--headline', 'A true one', '--topic', 'DIY', '--rooms', 'none', '--focus', '30', '--yes'), 'turn-down': ('turn-down', D, '--reason', 'an ad', '--yes'), 'retire': ('retire', '--yes'),
+    COMMANDS = {'publish': ('publish', D, E, '--yes'), 'correct': ('correct', A, '--headline', 'A true one', '--topic', 'DIY', '--rooms', 'none', '--focus', '30', '--cover', '--yes'), 'turn-down': ('turn-down', D, '--reason', 'an ad', '--yes'), 'retire': ('retire', '--yes'),
                 'take-down': ('take-down', A, B, '--reason', 'asked', '--yes'), 'a site': ('take-down', '--site', 'Design Milk', '--reason', 'asked', '--yes'),
                 'restore': ('restore', ITEMS, '--version', '?', '--yes'), 'restore notes': ('restore', REMOVED, '--version', '?', '--yes'), 'restore photo': ('restore', small(A), '--version', '?', '--yes')}
 

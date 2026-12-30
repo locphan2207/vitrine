@@ -314,5 +314,29 @@ class Auth(unittest.TestCase):
         gcloud.assert_not_called()
         self.assertEqual(seen_auth, ['Bearer explicit-tok'])
 
+    def test_uses_cloud_run_metadata_server_without_gcloud(self):
+        os.environ['CLOUD_RUN_JOB'] = 'vitrine-curator'
+        os.environ['PROJECT_ID'] = 'example-proj'
+        calls = []
+
+        class FakeOpener:
+            def open(self, req, timeout=None):
+                calls.append((req.full_url, dict(req.header_items())))
+                if 'metadata.google.internal' in req.full_url:
+                    return auth.fake_response(b'{"access_token":"meta-tok","expires_in":3600}')
+                return auth.fake_response(b'ok', {'x-goog-generation': '3'})
+
+        auth = self
+        with mock.patch('storage.subprocess.check_output') as gcloud, \
+             mock.patch('storage.urllib.request.build_opener', return_value=FakeOpener()):
+            self.assertEqual(storage.read('live', 'a'), (b'ok', 3))
+            self.assertEqual(storage.access_token('https://www.googleapis.com/auth/cloud-platform'), 'meta-tok')
+
+        gcloud.assert_not_called()
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0][0], 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token')
+        self.assertEqual(calls[0][1]['Metadata-flavor'], 'Google')
+        self.assertEqual(calls[1][1]['Authorization'], 'Bearer meta-tok')
+
 
 if __name__ == '__main__': unittest.main()

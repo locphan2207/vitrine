@@ -69,7 +69,7 @@ function arrange(){
  open=Object.keys(ROOMS).filter(n=>inRoom(n).length>=MIN_STORIES);doors={};bigs={};
  const pick=n=>inRoom(n).find(x=>x.id===ROOMS[n]),owner=x=>open.find(n=>doors[n]===x);
  // Takes a free story, or one whose room can move to another.
- const seat=(n,seen)=>{const a=inRoom(n).sort((x,y)=>(y.id===ROOMS[n])-(x.id===ROOMS[n])||!!y.b-!!x.b);
+ const seat=(n,seen)=>{const a=inRoom(n).sort((x,y)=>(y.id===ROOMS[n])-(x.id===ROOMS[n])||!!y.b-!!x.b||(x===hero)-(y===hero));
   for(const x of [...a.filter(x=>!owner(x)),...a.filter(owner)]){if(seen.has(x))continue;seen.add(x);const m=owner(x);if(!m||seat(m,seen)){doors[n]=x;return true}}};
  for(const n of [...open].sort((m,n)=>!!pick(n)-!!pick(m)))if(!seat(n,new Set()))doors[n]=pick(n)||inRoom(n)[0];
  const used=new Set(Object.values(doors));
@@ -78,15 +78,17 @@ function arrange(){
 // Avoid runs of the same source.
 const mix=a=>{a=[...a];const o=[];while(a.length){const p=o.at(-1)?.source,i=a.slice(0,14).findIndex(x=>x.source!==p);o.push(a.splice(Math.max(i,0),1)[0])}return o};
 const wide=x=>x.b&&x.w>x.h;
-const cover=()=>all.find(wide)||all[0];
+// Newest wide, large photo marked cover-worthy at review; if none are marked yet, the newest wide non-DIY one.
+let hero=null;
+const pickCover=a=>a.find(x=>x.cover===true&&wide(x))||a.find(x=>wide(x)&&x.kind!=='DIY')||a.find(wide)||a[0];
 function stories(){
- const c=cover(),L=all.filter(x=>x!==c&&(topic==='All'||x.kind===topic)),S=L.slice(0,shown);let h='';
+ const L=all.filter(x=>x!==hero&&(topic==='All'||x.kind===topic)),S=L.slice(0,shown);let h='';
  for(let i=0;i<S.length;i+=PAGE){const a=S.slice(i,i+PAGE),s=a.slice(3).find(wide),r=a.filter(x=>x!==s);h+=spread(r.slice(0,7))+(s?full(s):'')+spread(r.slice(7))}
  return h+(L.length>shown?`<button type="button" class="more">Show more stories</button>`:'');
 }
 function home(){
- const c=cover(),r=all.filter(x=>x!==c);document.title='Vitrine';
- app.innerHTML=`<div class="cover">${go(c,pic(c,1))}<h1>Vitrine</h1><div class="line"><div><h2>${go(c,head(c))}</h2><p>${by(c)}</p></div><div class="in">${r.slice(0,3).map(x=>go(x,head(x))).join('')}</div></div></div>
+ const r=all.filter(x=>x!==hero);document.title='Vitrine';
+ app.innerHTML=`<div class="cover">${go(hero,pic(hero,1))}<h1>Vitrine</h1><div class="line"><div><h2>${go(hero,head(hero))}</h2><p>${by(hero)}</p></div><div class="in">${r.slice(0,3).map(x=>go(x,head(x))).join('')}</div></div></div>
 ${open.length?`<section class="rm"><h2>Come in. Which room?</h2><div class="d">${open.map(n=>`<a href="#${slug(n)}">${pic(doors[n])}<span>${n}<small>${inRoom(n).length} ideas</small></span></a>`).join('')}</div></section>`:''}
 <nav aria-label="Topics">${KINDS.map(n=>`<button type="button" data-k="${n}" aria-pressed="${n===topic}">${n}</button>`).join('')}</nav><div id="stories">${stories()}</div>`;
 }
@@ -104,5 +106,5 @@ app.addEventListener('click',e=>{const k=e.target.closest('[data-k]'),m=e.target
  if(m){const n=s.querySelectorAll('a').length;shown+=PAGE;s.innerHTML=stories();s.querySelectorAll('a')[n]?.focus({preventScroll:true})}});
 // Before the first stories are published there is no items.json, or an empty one. Anything else that goes wrong is a fault.
 const soon=()=>{document.title='Vitrine opens soon';app.innerHTML='<div class="cover soon"><h1>Vitrine</h1><div class="line"><div><h2>Vitrine opens soon</h2><p>Home tours, makeovers and decorating ideas from magazines and blogs, all in one place.</p></div></div></div>'};
-fetch('items.json').then(r=>{if(r.status===404)return [];if(!r.ok)throw 0;return r.json()}).then(a=>{if(a.length===0)return soon();all=mix(a);arrange();route()}).catch(()=>{app.innerHTML='<p style="padding:40px 4vw">The stories didn’t load. Refresh the page to try again.</p>'});
+fetch('items.json').then(r=>{if(r.status===404)return [];if(!r.ok)throw 0;return r.json()}).then(a=>{if(a.length===0)return soon();hero=pickCover(a);all=[hero,...mix(a.filter(x=>x!==hero))];arrange();route()}).catch(()=>{app.innerHTML='<p style="padding:40px 4vw">The stories didn’t load. Refresh the page to try again.</p>'});
 </script></body></html>

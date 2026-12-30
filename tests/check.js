@@ -95,6 +95,36 @@ async function checkFocus(b, url, name, table) {
   await p.close();
 }
 
+// The cover picks the newest wide, large story with cover: true; otherwise the newest wide non-DIY one.
+async function checkCover(b, url) {
+  const wide = x => x.b && x.w > x.h;
+  const wides = items.filter(wide);
+  if (wides.length < 2) return bad.push('cover: need at least two wide, large stories to check cover selection');
+  const first = wides[0], second = wides[1];
+  const marked = items.map(x => {
+    const y = { ...x }; delete y.cover;
+    if (x.id === first.id) y.cover = 'yes';
+    if (x.id === second.id) y.cover = true;
+    return y;
+  });
+  const diyFirst = items.map(x => {
+    const y = { ...x }; delete y.cover;
+    if (x.id === first.id) y.kind = 'DIY';
+    if (x.id === second.id) y.kind = 'Home tours';
+    return y;
+  });
+  for (const [name, list, want] of [['cover-marked', marked, second.id], ['cover-fallback', diyFirst, second.id]]) {
+    cases[name] = { body: JSON.stringify(list) };
+    const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+    p.on('pageerror', e => bad.push(`${name}: ${e.message}`));
+    await p.goto(`${url}${name}/`); await p.waitForSelector('.cover img');
+    const got = await p.evaluate(() => document.querySelector('.cover img').getAttribute('src').replace(/^img\/|(-big)?\.jpg$/g, ''));
+    console.log(name, 1280, JSON.stringify({ cover: got, expected: want }));
+    if (got !== want) bad.push(`${name}: cover is ${got}, expected ${want}`);
+    await p.close();
+  }
+}
+
 async function checkMessage(b, url, name, text) {
   for (const [width, height] of SIZES) {
     const p = await b.newPage({ viewport: { width, height } });
@@ -122,6 +152,7 @@ server.listen(0, async () => {
     lists['picks-gone'] = items.filter(x => !page.picks.includes(x.id));
     for (const n in lists) { cases[n] = { body: JSON.stringify(lists[n]) }; if (lists[n].length) await checkStories(b, url, n, lists[n], page); }
     await checkFocus(b, url, 'own-focus', page.focus);
+    await checkCover(b, url);
     Object.assign(cases, { 'no-items': { status: 404, body: '' }, 'empty-list': { body: '[]' }, 'server-error': { status: 500, body: '' }, 'broken-json': { body: '[{' } });
     for (const n of ['no-items', 'empty-list']) await checkMessage(b, url, n, 'Vitrine opens soon');
     for (const n of ['server-error', 'broken-json']) await checkMessage(b, url, n, 'The stories didn’t load');

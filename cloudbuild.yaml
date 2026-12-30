@@ -1,17 +1,18 @@
-# Build and deploy Vitrine to Cloud Run.
+# Build and deploy Vitrine (website service + weekly curator job) to Cloud Run.
 # Run by infra/deploy.sh from a clean, up-to-date checkout of main, with
-# _REGION, _REPO, _SERVICE, and _TAG substitutions.
-# Updates only the container image on the existing Cloud Run service so its
-# service account, storage mount, instance cap, and public access settings stay intact.
+# _REGION, _REPO, _SERVICE, _CURATOR_JOB, and _TAG substitutions.
+# Updates only the container images on existing Cloud Run resources so their
+# service accounts, storage mount, env vars, instance cap, and access settings stay intact.
 
 substitutions:
   _REGION: us-central1
   _REPO: vitrine
   _SERVICE: vitrine
+  _CURATOR_JOB: vitrine-curator
   _TAG: latest
 
 steps:
-  - id: build
+  - id: build-website
     name: gcr.io/cloud-builders/docker
     args:
       - build
@@ -23,13 +24,31 @@ steps:
       - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest'
       - .
 
-  - id: push
+  - id: build-curator
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -f
+      - curator/Dockerfile
+      - -t
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_CURATOR_JOB}:${_TAG}'
+      - -t
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_CURATOR_JOB}:latest'
+      - .
+
+  - id: push-website
     name: gcr.io/cloud-builders/docker
     args:
       - push
       - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:${_TAG}'
 
-  - id: deploy
+  - id: push-curator
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_CURATOR_JOB}:${_TAG}'
+
+  - id: deploy-website
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
     entrypoint: gcloud
     env:
@@ -43,8 +62,24 @@ steps:
       - '--project=$PROJECT_ID'
       - --quiet
 
+  - id: deploy-curator
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: gcloud
+    env:
+      - CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF
+    args:
+      - run
+      - jobs
+      - update
+      - '${_CURATOR_JOB}'
+      - '--image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_CURATOR_JOB}:${_TAG}'
+      - '--region=${_REGION}'
+      - '--project=$PROJECT_ID'
+      - --quiet
+
 images:
   - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:latest'
+  - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_CURATOR_JOB}:latest'
 
 options:
   logging: CLOUD_LOGGING_ONLY

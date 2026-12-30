@@ -10,12 +10,18 @@
 #   PROJECT_NAME         Display name for a new project (default: Vitrine)
 #   REGION               Region for bucket, registry and Cloud Run (default: us-central1)
 #   SERVICE              Cloud Run service name (default: vitrine)
+#   CURATOR_JOB          Cloud Run Job name for weekly curation (default: vitrine-curator)
+#   SCHEDULER_JOB        Cloud Scheduler job name (default: vitrine-weekly-curate)
+#   CURATOR_SCHEDULE     Cron schedule for weekly curation (default: 0 15 * * 0)
+#   CURATOR_TIME_ZONE    IANA time zone for CURATOR_SCHEDULE (default: Etc/UTC)
+#   VERTEX_LOCATION      Vertex AI location for the curator (default: global)
+#   CURATOR_MODEL        Vertex AI publisher model ID for the curator (default: gemini-4-neon)
 #   ARTIFACT_REPO        Artifact Registry repository name (default: vitrine)
 #   GITHUB_OWNER         GitHub owner for Cloud Build initial image (default: locphan2207)
 #   GITHUB_REPO          GitHub repo for Cloud Build initial image (default: vitrine)
 #   GIT_SOURCE_REVISION    Git ref for Cloud Build initial image (default: main)
-#   REBUILD_INITIAL        Set to 1 to force rebuilding the :initial image (default: 0)
-#   REVIEWER_IMPERSONATOR  Google account email granted roles/iam.serviceAccountTokenCreator on reviewer (default: active gcloud account)
+#   REBUILD_INITIAL        Set to 1 to force rebuilding the :initial images (default: 0)
+#   REVIEWER_IMPERSONATOR  Google account email granted roles/iam.serviceAccountTokenCreator on reviewer for manual operator runs (default: active gcloud account)
 
 set -euo pipefail
 
@@ -34,6 +40,12 @@ require_env BUCKET
 PROJECT_NAME="${PROJECT_NAME:-Vitrine}"
 REGION="${REGION:-us-central1}"
 SERVICE="${SERVICE:-vitrine}"
+CURATOR_JOB="${CURATOR_JOB:-vitrine-curator}"
+SCHEDULER_JOB="${SCHEDULER_JOB:-vitrine-weekly-curate}"
+CURATOR_SCHEDULE="${CURATOR_SCHEDULE:-0 15 * * 0}"
+CURATOR_TIME_ZONE="${CURATOR_TIME_ZONE:-Etc/UTC}"
+VERTEX_LOCATION="${VERTEX_LOCATION:-global}"
+CURATOR_MODEL="${CURATOR_MODEL:-gemini-4-neon}"
 ARTIFACT_REPO="${ARTIFACT_REPO:-vitrine}"
 GITHUB_OWNER="${GITHUB_OWNER:-locphan2207}"
 GITHUB_REPO="${GITHUB_REPO:-vitrine}"
@@ -95,6 +107,8 @@ CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud services enable \
   billingbudgets.googleapis.com \
   iam.googleapis.com \
   iamcredentials.googleapis.com \
+  aiplatform.googleapis.com \
+  cloudscheduler.googleapis.com \
   --project="${PROJECT_ID}" \
   --quiet
 
@@ -238,10 +252,12 @@ ensure_sa() {
 ensure_sa "website" "Vitrine website"
 ensure_sa "reviewer" "Vitrine reviewer"
 ensure_sa "builder" "Vitrine builder"
+ensure_sa "scheduler" "Vitrine weekly scheduler"
 
 WEBSITE_SA="website@${PROJECT_ID}.iam.gserviceaccount.com"
 REVIEWER_SA="reviewer@${PROJECT_ID}.iam.gserviceaccount.com"
 BUILDER_SA="builder@${PROJECT_ID}.iam.gserviceaccount.com"
+SCHEDULER_SA="scheduler@${PROJECT_ID}.iam.gserviceaccount.com"
 
 # 6. Scoped IAM roles (only what each identity needs, never broad project roles)
 echo "==> Ensuring scoped IAM roles..."
@@ -274,7 +290,14 @@ retry_iam gcloud iam service-accounts add-iam-policy-binding "${WEBSITE_SA}" \
   --role="roles/iam.serviceAccountUser" \
   --quiet >/dev/null
 
-# Allow keyless short-lived impersonation of reviewer instead of static keys.
+retry_iam gcloud iam service-accounts add-iam-policy-binding "${REVIEWER_SA}" \
+  --project="${PROJECT_ID}" \
+  ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
+  --member="serviceAccount:${BUILDER_SA}" \
+  --role="roles/iam.serviceAccountUser" \
+  --quiet >/dev/null
+
+# Allow keyless short-lived impersonation of reviewer for emergency manual CLI runs (take-down/restore).
 if [[ -z "${REVIEWER_IMPERSONATOR}" ]]; then
   REVIEWER_IMPERSONATOR="$(gcloud config get account --quiet 2>/dev/null || true)"
 fi
@@ -300,7 +323,39 @@ retry_iam gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
   --condition=None \
   --quiet >/dev/null
 
-# 7. Initial container image
+# Reviewer Cloud Run Job calls Vertex AI to inspect new story photos without static API keys.
+retry_iam gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+  --member="serviceAccount:${REVIEWER_SA}" \
+  --role="roles/aiplatform.user" \
+  --condition=None \
+  --quiet >/dev/null
+
+# 7. Initial container images (website + weekly curator)
+build_initial_image() {
+  local dockerfile="$1"
+  local image="$2"
+  echo "==> Building initial container image (${dockerfile}) in Cloud Build..."
+  cat >"${TMPDIR_WORK}/initial-build.yaml" <<YAML
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ['build', '-f', '${dockerfile}', '-t', '\${_IMAGE}', '.']
+images:
+  - '\${_IMAGE}'
+options:
+  logging: CLOUD_LOGGING_ONLY
+YAML
+  CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud builds submit \
+    "https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}" \
+    --git-source-revision="${GIT_SOURCE_REVISION}" \
+    --region="${REGION}" \
+    --config="${TMPDIR_WORK}/initial-build.yaml" \
+    --service-account="projects/${PROJECT_ID}/serviceAccounts/${BUILDER_SA}" \
+    --substitutions="_IMAGE=${image}" \
+    --project="${PROJECT_ID}" \
+    ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
+    --quiet
+}
+
 INITIAL_IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/${SERVICE}:initial"
 EXISTING_IMAGE="$(gcloud run services describe "${SERVICE}" \
   --region="${REGION}" \
@@ -314,34 +369,33 @@ if [[ -z "${EXISTING_IMAGE}" || "${REBUILD_INITIAL}" == "1" ]]; then
     --project="${PROJECT_ID}" \
     ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
     --quiet >/dev/null 2>&1; then
-    echo "==> Building initial container image in Cloud Build..."
-    # Clone directly from GitHub inside Cloud Build using the builder SA so no
-    # local dockerd registry login, staging bucket, or extra storage permissions
-    # are needed.
-    cat >"${TMPDIR_WORK}/initial-build.yaml" <<'YAML'
-steps:
-  - name: gcr.io/cloud-builders/docker
-    args: ['build', '-f', 'server/Dockerfile', '-t', '${_IMAGE}', '.']
-images:
-  - '${_IMAGE}'
-options:
-  logging: CLOUD_LOGGING_ONLY
-YAML
-    CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud builds submit \
-      "https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}" \
-      --git-source-revision="${GIT_SOURCE_REVISION}" \
-      --region="${REGION}" \
-      --config="${TMPDIR_WORK}/initial-build.yaml" \
-      --service-account="projects/${PROJECT_ID}/serviceAccounts/${BUILDER_SA}" \
-      --substitutions="_IMAGE=${INITIAL_IMAGE}" \
-      --project="${PROJECT_ID}" \
-      ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
-      --quiet
+    build_initial_image "server/Dockerfile" "${INITIAL_IMAGE}"
   fi
   DEPLOY_IMAGE="${INITIAL_IMAGE}"
 else
   echo "==> Cloud Run service already exists; keeping current image."
   DEPLOY_IMAGE="${EXISTING_IMAGE}"
+fi
+
+CURATOR_INITIAL_IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/${CURATOR_JOB}:initial"
+CURATOR_EXISTING_IMAGE="$(gcloud run jobs describe "${CURATOR_JOB}" \
+  --region="${REGION}" \
+  --project="${PROJECT_ID}" \
+  ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
+  --format="value(spec.template.spec.template.spec.containers[0].image)" \
+  --quiet 2>/dev/null || true)"
+
+if [[ -z "${CURATOR_EXISTING_IMAGE}" || "${REBUILD_INITIAL}" == "1" ]]; then
+  if [[ "${REBUILD_INITIAL}" == "1" ]] || ! gcloud artifacts docker images describe "${CURATOR_INITIAL_IMAGE}" \
+    --project="${PROJECT_ID}" \
+    ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
+    --quiet >/dev/null 2>&1; then
+    build_initial_image "curator/Dockerfile" "${CURATOR_INITIAL_IMAGE}"
+  fi
+  CURATOR_DEPLOY_IMAGE="${CURATOR_INITIAL_IMAGE}"
+else
+  echo "==> Curator Cloud Run job already exists; keeping current image."
+  CURATOR_DEPLOY_IMAGE="${CURATOR_EXISTING_IMAGE}"
 fi
 
 # 8. Public Cloud Run service with read-only site/ mount
@@ -359,8 +413,24 @@ CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud run deploy "${SERVICE}" \
   --add-volume-mount="volume=stories,mount-path=/stories" \
   --quiet
 
-# 9. Grant builder deploy rights on this Cloud Run service only
-echo "==> Granting builder deploy role on Cloud Run service..."
+# 8b. Autonomous weekly curator Cloud Run Job (runs as reviewer SA, zero laptop/client dependency)
+echo "==> Deploying weekly curator Cloud Run job..."
+CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud run jobs deploy "${CURATOR_JOB}" \
+  --image="${CURATOR_DEPLOY_IMAGE}" \
+  --region="${REGION}" \
+  --project="${PROJECT_ID}" \
+  ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
+  --service-account="${REVIEWER_SA}" \
+  --tasks=1 \
+  --max-retries=1 \
+  --task-timeout=15m \
+  --cpu=1 \
+  --memory=1Gi \
+  --set-env-vars="LIVE_BUCKET=${BUCKET},PROJECT_ID=${PROJECT_ID},VERTEX_LOCATION=${VERTEX_LOCATION},CURATOR_MODEL=${CURATOR_MODEL}" \
+  --quiet
+
+# 9. Grant builder deploy rights and scheduler invoke rights on Cloud Run resources
+echo "==> Granting scoped IAM roles on Cloud Run service and curator job..."
 retry_iam gcloud run services add-iam-policy-binding "${SERVICE}" \
   --region="${REGION}" \
   --project="${PROJECT_ID}" \
@@ -368,6 +438,56 @@ retry_iam gcloud run services add-iam-policy-binding "${SERVICE}" \
   --member="serviceAccount:${BUILDER_SA}" \
   --role="roles/run.developer" \
   --quiet >/dev/null
+
+retry_iam gcloud run jobs add-iam-policy-binding "${CURATOR_JOB}" \
+  --region="${REGION}" \
+  --project="${PROJECT_ID}" \
+  ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
+  --member="serviceAccount:${BUILDER_SA}" \
+  --role="roles/run.developer" \
+  --quiet >/dev/null
+
+retry_iam gcloud run jobs add-iam-policy-binding "${CURATOR_JOB}" \
+  --region="${REGION}" \
+  --project="${PROJECT_ID}" \
+  ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
+  --member="serviceAccount:${SCHEDULER_SA}" \
+  --role="roles/run.invoker" \
+  --quiet >/dev/null
+
+# 9b. Weekly Cloud Scheduler trigger for the curator Cloud Run Job
+echo "==> Ensuring weekly Cloud Scheduler job..."
+CURATOR_RUN_URI="https://run.googleapis.com/v2/projects/${PROJECT_ID}/locations/${REGION}/jobs/${CURATOR_JOB}:run"
+if gcloud scheduler jobs describe "${SCHEDULER_JOB}" \
+  --location="${REGION}" \
+  --project="${PROJECT_ID}" \
+  ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
+  --format="value(name)" \
+  --quiet >/dev/null 2>&1; then
+  CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud scheduler jobs update http "${SCHEDULER_JOB}" \
+    --location="${REGION}" \
+    --project="${PROJECT_ID}" \
+    ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
+    --description="Trigger Vitrine weekly story curation job" \
+    --schedule="${CURATOR_SCHEDULE}" \
+    --time-zone="${CURATOR_TIME_ZONE}" \
+    --uri="${CURATOR_RUN_URI}" \
+    --http-method=POST \
+    --oauth-service-account-email="${SCHEDULER_SA}" \
+    --quiet
+else
+  CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud scheduler jobs create http "${SCHEDULER_JOB}" \
+    --location="${REGION}" \
+    --project="${PROJECT_ID}" \
+    ${BILLING_FLAG[@]+"${BILLING_FLAG[@]}"} \
+    --description="Trigger Vitrine weekly story curation job" \
+    --schedule="${CURATOR_SCHEDULE}" \
+    --time-zone="${CURATOR_TIME_ZONE}" \
+    --uri="${CURATOR_RUN_URI}" \
+    --http-method=POST \
+    --oauth-service-account-email="${SCHEDULER_SA}" \
+    --quiet
+fi
 
 # 10. Billing controls: $5 monthly Cloud Run spend cap and $1 monthly project alert
 echo "==> Ensuring billing spend cap and budget alert..."
