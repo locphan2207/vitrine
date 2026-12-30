@@ -39,8 +39,10 @@ Articles: run the collector, look at every new picture, fix rooms and topics, an
 ads and loud lettering. Attach a contact sheet with headlines on a private Artifact page, then run
 `node tests/check.js`. Don't put new stories on a branch or in a PR; report the link instead.
 Collectors: show a real run and that existing stories were kept.
-Deploy: from clean, up-to-date main, the site/ folder only, with the command in AGENTS.md; open the
-live address at desktop and phone sizes and report it.
+Deploy: from clean, up-to-date `main` matching `origin/main` (never a feature branch), discover the
+`Vitrine` project's `PROJECT_ID` at runtime via `gcloud projects list` (never commit it), run
+`PROJECT_ID=<vitrine-project> ./infra/deploy.sh`, verify the live Cloud Run URL at desktop and phone
+sizes, and report the deployed revision and live URL.
 Docs or skills only: no build or browser run.
 
 ## Git and PR
