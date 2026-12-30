@@ -107,7 +107,7 @@ def vertex_url(project, location, model):
     return f'https://{host}{path}'
 
 
-def call_vertex_parts(url, system_prompt, parts, max_tokens=512, thinking_level=None):
+def call_vertex_parts(url, system_prompt, parts, max_tokens=4096, thinking_level=None):
     gen_config = {
         'temperature': 0.2,
         'maxOutputTokens': max_tokens,
@@ -143,10 +143,12 @@ def call_vertex_parts(url, system_prompt, parts, max_tokens=512, thinking_level=
         raise CurateError(f'Vertex AI failed after {TRIES} tries: {why}')
 
     candidates = raw.get('candidates') or []
-    resp_parts = ((candidates[0].get('content') or {}).get('parts') or []) if candidates else []
-    text = ''.join(p.get('text', '') for p in resp_parts if isinstance(p, dict)).strip()
+    cand = candidates[0] if candidates else {}
+    resp_parts = (cand.get('content') or {}).get('parts') or []
+    text = ''.join(p.get('text', '') for p in resp_parts if isinstance(p, dict) and not p.get('thought')).strip()
     if not text:
-        raise CurateError('Vertex AI returned no text')
+        finish = cand.get('finishReason') or raw.get('promptFeedback', {}).get('blockReason') or 'unknown'
+        raise CurateError(f'Vertex AI returned no text (finishReason={finish})')
     text = re.sub(r'^```(?:json)?\s*|\s*```$', '', text).strip()
     try:
         parsed = json.loads(text)
@@ -284,7 +286,7 @@ def pick_cover_across_all(bucket, url, batch_size=None, max_finalists=None):
         def run_batch(batch):
             valid = {x['id'] for x in batch}
             parts = [{'text': f'Pick the 2 best cover photos from these {len(batch)} stories:'}] + _photo_parts(batch, photos, shrink=512)
-            out = call_vertex_parts(url, COVER_BATCH_PROMPT, parts, max_tokens=256, thinking_level='LOW')
+            out = call_vertex_parts(url, COVER_BATCH_PROMPT, parts, max_tokens=4096, thinking_level='LOW')
             picks = [i for i in (out.get('winners') or []) if isinstance(i, str) and i in valid]
             if not picks:
                 raise CurateError(f'batch returned no valid winner IDs: {out!r}')
@@ -302,7 +304,7 @@ def pick_cover_across_all(bucket, url, batch_size=None, max_finalists=None):
     if current_cover and current_cover in {x['id'] for x in pool}:
         intro += f' Current cover ID: {current_cover}.'
     parts = [{'text': intro}] + _photo_parts(pool, photos, shrink=None)
-    final = call_vertex_parts(url, COVER_FINAL_PROMPT, parts, max_tokens=256, thinking_level='MEDIUM')
+    final = call_vertex_parts(url, COVER_FINAL_PROMPT, parts, max_tokens=4096, thinking_level='MEDIUM')
     winner = final.get('winner')
     if winner not in {x['id'] for x in pool}:
         raise CurateError(f'finalist round returned invalid winner ID: {final!r}')
