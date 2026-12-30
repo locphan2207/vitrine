@@ -104,7 +104,9 @@ API keys). Every storage mutation goes through `review.py`:
 3. Publishes approved stories through `review.publish` (photos first, then `items.json` with generation precondition).
 4. Notes turned-down stories in `removed.json` through `review.turn_down`.
 5. Removes stories over a year old through `review.retire`.
-6. Runs `review.check` to verify bucket integrity.
+6. Inspects **all** wide, large live stories in `site/items.json` side-by-side via Vertex AI (parallel batches followed
+   by a finalist shootout) and sets `"cover": true` on the single best magazine-cover photo through `review.set_cover`.
+7. Runs `review.check` to verify bucket integrity.
 
 Changes show on the website within about a minute. Logs and failures are recorded in Cloud Logging.
 

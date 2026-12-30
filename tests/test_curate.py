@@ -171,7 +171,16 @@ class CurateEndToEnd(unittest.TestCase):
              mock.patch('collect.collect', side_effect=fake_collect):
             summary = curate.curate('live', 'demo-proj', location='global', apply=True)
 
-        self.assertEqual(summary, {'collected': 3, 'published': 1, 'turned_down': 1, 'skipped': 1, 'failed_feeds': []})
+        self.assertEqual(summary, {
+            'collected': 3,
+            'published': 1,
+            'turned_down': 1,
+            'skipped': 1,
+            'inspected_for_cover': 1,
+            'cover': good_id,
+            'cover_reason': 'only wide, large story',
+            'failed_feeds': [],
+        })
         shown = json.loads(self.fake.get('live', 'site/items.json'))
         self.assertEqual([x['id'] for x in shown], [good_id])
         self.assertEqual(shown[0]['title'], 'A Sunlit Timber House')
@@ -187,6 +196,57 @@ class CurateEndToEnd(unittest.TestCase):
         self.assertNotIn(broken_id, {x['id'] for x in removed})
         self.assertEqual(len(vertex.calls), 3)
         self.assertTrue(vertex.calls[0][0].endswith('/v1/projects/demo-proj/locations/global/publishers/google/models/gemini-4-neon:generateContent'))
+
+    def test_cover_tournament_inspects_all_live_stories_even_with_zero_new(self):
+        # Seed 5 wide, large stories (one currently marked cover) + 1 portrait story (must be excluded).
+        live = []
+        for idx in range(5):
+            sid = f'00000000c{idx}'
+            item = dict(id=sid, title=f'House {idx}', url=f'https://example.com/h{idx}', source='Design Milk',
+                        date=day(idx + 1), kind='Home tours', rooms=['Living room'], b=1, w=40, h=30)
+            if idx == 0:
+                item['cover'] = True
+            live.append(item)
+            self.fake.put('live', f'site/img/{sid}.jpg', jpeg(40, 30))
+            self.fake.put('live', f'site/img/{sid}-big.jpg', jpeg(80, 60))
+        portrait_id = '00000000c9'
+        live.append(dict(id=portrait_id, title='Tall Doorway', url='https://example.com/tall', source='Design Milk',
+                         date=day(1), kind='Decorating', rooms=[], b=1, w=30, h=40))
+        self.fake.put('live', f'site/img/{portrait_id}.jpg', jpeg(30, 40))
+        self.fake.put('live', f'site/img/{portrait_id}-big.jpg', jpeg(60, 80))
+        self.fake.put('live', 'site/items.json', json.dumps(live).encode())
+
+        def fake_collect(folder, skip, oldest):
+            return []
+
+        seen_ids = []
+
+        def vertex_handler(payload):
+            texts = [p['text'] for p in payload['contents'][0]['parts'] if 'text' in p]
+            ids_in_call = [t.split(' | ')[0].replace('Story ID: ', '') for t in texts if t.startswith('Story ID: ')]
+            seen_ids.extend(ids_in_call)
+            sys_text = payload['systemInstruction']['parts'][0]['text']
+            if 'Select the 2 most visually stunning' in sys_text:
+                # Batch round: advance the last item in each batch
+                return 200, {'candidates': [{'content': {'parts': [{'text': json.dumps({'winners': [ids_in_call[-1]], 'notes': 'best light'})}]}}]}
+            # Finalist round: pick 00000000c4
+            return 200, {'candidates': [{'content': {'parts': [{'text': json.dumps({'winner': '00000000c4', 'reason': 'stunning twilight architecture'})}]}}]}
+
+        with FakeVertex(vertex_handler) as vertex, \
+             mock.patch.dict(os.environ, {'STORAGE_ENDPOINT': self.fake.url('reviewer'), 'VERTEX_ENDPOINT': vertex.url}), \
+             mock.patch('collect.collect', side_effect=fake_collect), \
+             mock.patch('curate.COVER_BATCH_SIZE', 2), \
+             mock.patch('curate.COVER_MAX_FINALISTS', 3):
+            summary = curate.curate('live', 'demo-proj', apply=True)
+
+        self.assertEqual(summary['inspected_for_cover'], 5)
+        self.assertEqual(summary['cover'], '00000000c4')
+        self.assertNotIn(portrait_id, seen_ids)
+        # All 5 wide, large stories were inspected in Round 1 batches.
+        self.assertTrue({f'00000000c{i}' for i in range(5)}.issubset(set(seen_ids)))
+        shown = json.loads(self.fake.get('live', 'site/items.json'))
+        covers = [x['id'] for x in shown if x.get('cover') is True]
+        self.assertEqual(covers, ['00000000c4'])
 
     def test_dry_run_changes_nothing_in_storage(self):
         good_id = '00000000b1'

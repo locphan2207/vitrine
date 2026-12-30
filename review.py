@@ -3,6 +3,7 @@
   python3 review.py check [--folder F]                  is everything as it should be? With a folder, is it the same as there?
   python3 review.py publish ID... | --all               show stories from new-stories/, or from --folder F
   python3 review.py correct ID --headline "..."         change a shown story. Also --topic, --rooms, --focus and --cover/--no-cover
+  python3 review.py cover ID                            make this story the sole top cover (clears cover on all other stories)
   python3 review.py turn-down ID... --reason "an ad"    never collect these new stories again
   python3 review.py retire                              remove the stories over a year old
   python3 review.py take-down ID... --reason "asked"    remove stories from the website. --site "Name" takes a whole site
@@ -246,6 +247,34 @@ def correct(bucket, args):
         return f'Corrected {args.id}. The website shows {len(now)}.'
     return lines, act, ''
 
+def set_cover(bucket, args):
+    """Make one shown story the sole cover (cover: true), clearing cover from all other stories."""
+    def apply_cover(items):
+        if args.id in ids(load(bucket, REMOVED)[0]): raise Stop(f'{args.id} was removed')
+        target = next((x for x in items if x['id'] == args.id), None)
+        if not target: raise Stop(f'{args.id} is not on the website')
+        refuse([f'{label(target)}: {w}' for w in faults({**target, 'cover': True})])
+        out = []
+        for x in items:
+            if x['id'] == args.id: out.append({**x, 'cover': True})
+            elif 'cover' in x: out.append({k: v for k, v in x.items() if k != 'cover'})
+            else: out.append(x)
+        return out
+
+    items = load(bucket, ITEMS)[0]
+    after = apply_cover(items)
+    if after == items: return [], None, f'{args.id} is already the cover.'
+    chosen = next(x for x in after if x['id'] == args.id)
+    prev = [x['id'] for x in items if x.get('cover') and x['id'] != args.id]
+    lines = [f'Set top cover to {label(chosen)}'] + ([f"Clear cover on {', '.join(prev)}"] if prev else [])
+
+    def act():
+        change(bucket, ITEMS, apply_cover)
+        now, _ = finish(bucket)
+        if args.id not in ids(now): raise Stop(f'{args.id} was removed meanwhile')
+        return f'Set cover to {args.id}. The website shows {len(now)}.'
+    return lines, act, ''
+
 def removal(bucket, wanted, reason, pick, done):
     """Note the wanted ids as removed, then take them off the list, then delete their photos."""
     items, removed = load(bucket, ITEMS)[0], load(bucket, REMOVED)[0]
@@ -394,6 +423,7 @@ def main():
     k.add_argument('--rooms', nargs='+', metavar='ROOM', help=f"all its rooms, or none: {', '.join(ROOMS)}")
     k.add_argument('--focus', type=focus, help='from 0 (left edge) to 100 (right edge), or none to clear it')
     k.add_argument('--cover', action=argparse.BooleanOptionalAction, default=None, help='mark or clear as a cover photo')
+    command(set_cover, 'cover', 'Set one story as the sole top cover, clearing cover on all others.').add_argument('id', metavar='ID')
     command(turn_down, 'turn-down', 'Note new stories as unwanted, so they are not collected again.', folder=new, reason=True).add_argument('ids', nargs='+', metavar='ID')
     command(retire, 'retire', 'Remove the stories over a year old.')
     t = command(take_down, 'take-down', 'Remove stories from the website.', reason=True)
